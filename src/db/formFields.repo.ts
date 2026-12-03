@@ -1,0 +1,52 @@
+import { getDb } from './database';
+import { ApiFormField, FormField } from '../types/models';
+import { fetchFormSchemaMock } from '../services/schemaApi.mock';
+
+export async function getActiveFormFields(): Promise<FormField[]> {
+  const db = await getDb();
+  return db.getAllAsync<FormField>(
+    `SELECT f.*
+     FROM form_fields f
+     JOIN form_schema_versions s ON s.id = f.schema_version_id
+     WHERE s.is_active = 1 AND f.is_active = 1
+     ORDER BY f.sort_order ASC, f.id ASC`,
+  );
+}
+
+export async function getActiveSchemaVersionId(): Promise<number | null> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ id: number }>(
+    'SELECT id FROM form_schema_versions WHERE is_active = 1 LIMIT 1',
+  );
+  return row?.id ?? null;
+}
+
+export async function syncFormSchemaFromMock(): Promise<{ versionId: number; fields: FormField[] }> {
+  const apiFields: ApiFormField[] = await fetchFormSchemaMock();
+  const db = await getDb();
+  const rawPayload = JSON.stringify(apiFields);
+
+  let versionId = 0;
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('UPDATE form_schema_versions SET is_active = 0 WHERE is_active = 1');
+
+    const result = await db.runAsync(
+      `INSERT INTO form_schema_versions (source, is_active, raw_payload, notes)
+       VALUES ('mock', 1, ?, ?)`,
+      [rawPayload, 'Sincronización mock desde tutor'],
+    );
+    versionId = Number(result.lastInsertRowId);
+
+    for (let i = 0; i < apiFields.length; i++) {
+      const field = apiFields[i];
+      await db.runAsync(
+        `INSERT INTO form_fields (schema_version_id, name, type, label, required, sort_order, is_active)
+         VALUES (?, ?, ?, ?, 0, ?, 1)`,
+        [versionId, field.name, field.type, field.name, i + 1],
+      );
+    }
+  });
+
+  const fields = await getActiveFormFields();
+  return { versionId, fields };
+}

@@ -3,7 +3,7 @@
   Feedback loop implementer -> verify -> reviewer sobre un worktree aislado.
 
 .DESCRIPTION
-  1. Crea una rama loop/<slug>-<fecha> y un worktree (no toca main).
+  1. Crea una rama loop/<slug>-<fecha> y un worktree (no toca tu rama actual).
   2. Enlaza node_modules con una junction al checkout principal, o corre npm ci con -Install.
   3. Lanza el agente implementer (opencode headless) con un brief en .loop/attempt-N.md.
   4. Corre scripts/verify.ps1 en el worktree; si falla, reintenta con el error real.
@@ -17,11 +17,22 @@
 .PARAMETER TaskFile
   Archivo .md con la tarea (alternativa a -Task).
 
+.PARAMETER RepoRoot
+  Proyecto sobre el que se trabaja. Por defecto, el repo git del directorio
+  actual o, si no hay, el padre de este script.
+
+.PARAMETER RunId
+  Identificador de la corrida (log y status). Por defecto slug-fecha.
+  Lo usa el comando global /task para hacer polling del estado.
+
+.PARAMETER LogDir
+  Carpeta base de logs. Por defecto %TEMP%\opencode\loops.
+
 .PARAMETER Name
   Nombre corto para rama/worktree. Por defecto se deriva de la tarea.
 
 .PARAMETER BaseBranch
-  Rama base. Por defecto main.
+  Rama base. Por defecto, el HEAD actual del repo (main, master o la que uses).
 
 .PARAMETER WorktreeRoot
   Carpeta donde crear el worktree. Por defecto ~/emdash/worktrees.
@@ -65,7 +76,10 @@ param(
     [string]$Task,
     [string]$TaskFile,
     [string]$Name,
-    [string]$BaseBranch = 'main',
+    [string]$RepoRoot,
+    [string]$RunId,
+    [string]$LogDir,
+    [string]$BaseBranch = '',
     [string]$WorktreeRoot = (Join-Path $env:USERPROFILE 'emdash\worktrees'),
     [string]$ImplementerModel = 'opencode/big-pickle',
     [string]$ReviewerModel = 'opencode/deepseek-v4.1-flash-free',
@@ -79,9 +93,18 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'opencode-lib.ps1')
+$scriptDir = $PSScriptRoot
+. (Join-Path $scriptDir 'opencode-lib.ps1')
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
+if ($RepoRoot) {
+    if (-not (Test-Path -LiteralPath $RepoRoot)) { Write-Host "FAIL: no existe -RepoRoot '$RepoRoot'" -ForegroundColor Red; exit 1 }
+    $repoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
+}
+else {
+    $repoRoot = ''
+    try { $repoRoot = ([string](& git -C $PWD rev-parse --show-toplevel 2>$null)).Trim() } catch { }
+    if (-not $repoRoot) { $repoRoot = Split-Path -Parent $scriptDir }
+}
 Set-Location -LiteralPath $repoRoot
 
 function Fail([string]$Message, [int]$Code = 1) {
@@ -143,9 +166,49 @@ $started = Get-Date
 $stamp = $started.ToString('yyyyMMdd-HHmmss')
 $branch = "loop/$slug-$stamp"
 $wt = Join-Path $WorktreeRoot "$slug-$stamp"
-$logDir = Join-Path $env:TEMP 'opencode\loops'
+
+$runIdSafe = [string]$RunId
+if (-not $runIdSafe) { $runIdSafe = "$slug-$stamp" }
+$runIdSafe = [regex]::Replace($runIdSafe, '[^A-Za-z0-9._-]', '-').Trim('-')
+if (-not $runIdSafe) { $runIdSafe = "run-$stamp" }
+if ($runIdSafe.Length -gt 80) { $runIdSafe = $runIdSafe.Substring(0, 80) }
+
+$baseLogDir = $LogDir
+if (-not $baseLogDir) { $baseLogDir = Join-Path $env:TEMP 'opencode\loops' }
+$logDir = Join-Path $baseLogDir $runIdSafe
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null
-$logFile = Join-Path $logDir "loop-$slug-$stamp.json"
+$logFile = Join-Path $logDir 'loop.json'
+$statusFile = Join-Path $logDir 'status.json'
+
+$n = 0
+$reviewSummary = $null
+
+function Write-RunStatus([string]$State, [string]$Phase) {
+    try {
+        $payload = [ordered]@{
+            runId = $runIdSafe
+            state = $State
+            phase = $Phase
+            attempt = $n
+            maxAttempts = $MaxAttempts
+            repo = $repoRoot
+            worktree = $wt
+            branch = $branch
+            log = $logFile
+            statusFile = $statusFile
+            verifyExit = $verifyCode
+            review = $reviewSummary
+            updated = (Get-Date).ToString('o')
+        }
+        $tmp = "$statusFile.tmp"
+        [IO.File]::WriteAllText($tmp, ($payload | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+        Move-Item -LiteralPath $tmp -Destination $statusFile -Force
+    }
+    catch { }
+}
+
+Write-RunStatus 'RUNNING' 'init'
+Write-Host "run: $runIdSafe" -ForegroundColor Cyan
 
 $protectedPatterns = @(
     'opencode.json', 'opencode.jsonc', '.opencode/*', '.loop/*',
@@ -160,9 +223,33 @@ $protectedPatterns = @(
 & git -C $repoRoot rev-parse --git-dir *> $null
 if ($LASTEXITCODE -ne 0) { Fail "no es un repositorio git: $repoRoot" }
 
-$baseSha = (& git -C $repoRoot rev-parse --verify $BaseBranch 2>$null)
-if ($LASTEXITCODE -ne 0 -or -not $baseSha) { Fail "la rama base '$BaseBranch' no existe" }
+$baseSha = $null
+if ($BaseBranch) {
+    $baseSha = (& git -C $repoRoot rev-parse --verify $BaseBranch 2>$null)
+    if ($LASTEXITCODE -ne 0 -or -not $baseSha) { Fail "la rama base '$BaseBranch' no existe" }
+}
+else {
+    # Sin -BaseBranch: parte del HEAD actual del repo, sea main, master o trunk.
+    $cur = ([string](& git -C $repoRoot rev-parse --abbrev-ref HEAD 2>$null)).Trim()
+    if ($cur -and $cur -ne 'HEAD') { $BaseBranch = $cur } else { $BaseBranch = 'HEAD' }
+    $baseSha = (& git -C $repoRoot rev-parse --verify HEAD 2>$null)
+    if ($LASTEXITCODE -ne 0 -or -not $baseSha) { Fail "no pude resolver HEAD en '$repoRoot'" }
+}
 $baseSha = ([string]$baseSha).Trim()
+
+# .loop/ es estado local del loop: fuera de git status tambien en el repo principal.
+try {
+    $mainExclude = ([string](& git -C $repoRoot rev-parse --git-path info/exclude)).Trim()
+    if ($mainExclude -and -not [IO.Path]::IsPathRooted($mainExclude)) { $mainExclude = Join-Path $repoRoot $mainExclude }
+    if ($mainExclude) {
+        $exLinesMain = @()
+        if (Test-Path -LiteralPath $mainExclude) { $exLinesMain = @(Get-Content -LiteralPath $mainExclude) }
+        if (-not ($exLinesMain -contains '.loop/')) {
+            Add-Content -LiteralPath $mainExclude -Value '.loop/' -Encoding ASCII
+        }
+    }
+}
+catch { }
 
 $dirty = @(& git -C $repoRoot -c core.quotepath=false status --porcelain)
 if ($dirty.Count -gt 0) {
@@ -171,8 +258,10 @@ if ($dirty.Count -gt 0) {
     Write-Host "AVISO: $warning" -ForegroundColor Yellow
 }
 
+$hasPackage = Test-Path -LiteralPath (Join-Path $repoRoot 'package.json')
 $mainNodeModules = Join-Path $repoRoot 'node_modules'
-if (-not $Install -and -not (Test-Path -LiteralPath $mainNodeModules)) {
+$hasNodeModules = Test-Path -LiteralPath $mainNodeModules
+if ($hasPackage -and -not $Install -and -not $hasNodeModules) {
     Fail "falta node_modules en el checkout principal; corre npm ci ahi o usa -Install"
 }
 
@@ -226,13 +315,13 @@ New-Item -ItemType Directory -Path $loopDir -Force | Out-Null
 # Dependencias: junction (por defecto) o npm ci
 # ---------------------------------------------------------------------------
 $nmPath = Join-Path $wt 'node_modules'
-if ($Install) {
+if ($hasPackage -and $Install) {
     Write-Host "dependencias: npm ci en el worktree" -ForegroundColor Cyan
     Push-Location -LiteralPath $wt
     try { & npm ci } finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { Fail "npm ci fallo en el worktree (codigo $LASTEXITCODE)" }
 }
-else {
+elseif ($hasPackage -and $hasNodeModules) {
     try {
         New-Item -ItemType Junction -Path $nmPath -Target $mainNodeModules -ErrorAction Stop | Out-Null
     }
@@ -240,19 +329,11 @@ else {
         Fail "no se pudo crear la junction node_modules: $($_.Exception.Message). Usa -Install"
     }
 }
-
-# Comando de typecheck que existe realmente en el worktree (parte de HEAD).
-$typecheckCmd = 'npx --no-install tsc --noEmit'
-$pkgWt = Join-Path $wt 'package.json'
-if (Test-Path -LiteralPath $pkgWt) {
-    try {
-        $pkgObj = Get-Content -LiteralPath $pkgWt -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ($pkgObj.scripts -and ($pkgObj.scripts.PSObject.Properties.Name -contains 'typecheck')) {
-            $typecheckCmd = 'npm run typecheck'
-        }
-    }
-    catch { }
+else {
+    Write-Host "dependencias: no aplica (sin package.json)" -ForegroundColor Cyan
 }
+
+$verifyHint = 'el verificador del proyecto (typecheck/lint/tests)'
 
 # ---------------------------------------------------------------------------
 # DryRun
@@ -263,7 +344,7 @@ if ($DryRun) {
     $dryLog = Join-Path $logDir "dryrun-$slug-$stamp-verify.log"
     $dryRes = Invoke-ProcessCapture -FileName 'powershell.exe' -Arguments @(
         '-NoProfile', '-ExecutionPolicy', 'Bypass',
-        '-File', (Join-Path $repoRoot 'scripts\verify.ps1'), '-Root', $wt
+        '-File', (Join-Path $scriptDir 'verify.ps1'), '-Root', $wt
     ) -WorkingDirectory $wt -TimeoutMinutes 30
     $dryCode = $dryRes.ExitCode
     $dryText = ([string]$dryRes.Stdout + "`n" + [string]$dryRes.Stderr).Trim()
@@ -277,6 +358,8 @@ if ($DryRun) {
     Write-Host "  verify:      exit $dryCode (0 esperado; sin cambios el gate marcaria diff vacio)"
     Write-Host "  log:         $logFile"
     Write-Host "  worktree:    $wt (conservado, sin commit)"
+    $verifyCode = $dryCode
+    Write-RunStatus 'DRYRUN' 'done'
     exit $dryCode
 }
 
@@ -324,7 +407,7 @@ for ($n = 1; $n -le $MaxAttempts; $n++) {
     [void]$sb.AppendLine('- No instales dependencias.')
     [void]$sb.AppendLine('- No toques .env*, .git, opencode.json, .opencode, .github ni los scripts del loop.')
     [void]$sb.AppendLine('- No uses la red.')
-    [void]$sb.AppendLine('- Puedes correr `' + $typecheckCmd + '` para comprobar tus cambios.')
+    [void]$sb.AppendLine('- No instales dependencias; el loop correra ' + $verifyHint + ' como juez final.')
     if ($n -gt 1 -and $lastVerifyLog) {
         [void]$sb.AppendLine('')
         [void]$sb.AppendLine('## El intento anterior fallo verify')
@@ -342,6 +425,7 @@ for ($n = 1; $n -le $MaxAttempts; $n++) {
     $title = "loop $slug attempt $n"
 
     Write-Host "implementer: $ImplementerModel" -ForegroundColor Cyan
+    Write-RunStatus 'RUNNING' 'implementer'
     $oc = Invoke-OpenCode -Exe $ocExe -Arguments @(
         'run', '--agent', 'implementer', '--model', $ImplementerModel,
         '--auto', '--format', 'json', '--title', $title, $msg
@@ -409,10 +493,11 @@ for ($n = 1; $n -le $MaxAttempts; $n++) {
     }
 
     Write-Host "verify en el worktree..." -ForegroundColor Cyan
+    Write-RunStatus 'RUNNING' 'verify'
     $vlogPath = Join-Path $logDir "attempt-$n-verify.log"
     $vres = Invoke-ProcessCapture -FileName 'powershell.exe' -Arguments @(
         '-NoProfile', '-ExecutionPolicy', 'Bypass',
-        '-File', (Join-Path $repoRoot 'scripts\verify.ps1'), '-Root', $wt
+        '-File', (Join-Path $scriptDir 'verify.ps1'), '-Root', $wt
     ) -WorkingDirectory $wt -TimeoutMinutes 30
 
     if ($vres.TimedOut) {
@@ -429,6 +514,20 @@ for ($n = 1; $n -le $MaxAttempts; $n++) {
     $record.verifyExit = $verifyCode
     $record.ok = ($verifyCode -eq 0)
 
+    if ($verifyCode -eq 3) {
+        Write-Host "NEEDS_HUMAN: el proyecto no tiene verificador automatico." -ForegroundColor Yellow
+        $attempts += $record
+        $status = 'NEEDS_HUMAN'
+        break
+    }
+
+    if ($verifyCode -eq 4) {
+        Write-Host "TIMEOUT: un paso de verify agoto su tiempo." -ForegroundColor Red
+        $attempts += $record
+        $status = 'TIMEOUT'
+        break
+    }
+
     if ($verifyCode -eq 0) {
         Write-Host "verify: PASS" -ForegroundColor Green
         $candidateOk = $true
@@ -442,6 +541,9 @@ for ($n = 1; $n -le $MaxAttempts; $n++) {
 }
 
 function Complete-Loop([string]$FinalStatus, [int]$ExitCode, $Review) {
+    $script:reviewSummary = $Review
+    Write-RunStatus $FinalStatus 'done'
+
     $diffStat = ''
     try {
         $parts = @()
@@ -455,6 +557,7 @@ function Complete-Loop([string]$FinalStatus, [int]$ExitCode, $Review) {
     } catch { }
 
     $payload = [ordered]@{
+        runId = $runIdSafe
         started = $started.ToString('o')
         finished = (Get-Date).ToString('o')
         task = $taskText
@@ -479,6 +582,7 @@ function Complete-Loop([string]$FinalStatus, [int]$ExitCode, $Review) {
         review = $Review
         diffStat = $diffStat
         log = $logFile
+        statusFile = $statusFile
     }
     $json = $payload | ConvertTo-Json -Depth 8
     $json | Set-Content -LiteralPath $logFile -Encoding UTF8
@@ -487,13 +591,19 @@ function Complete-Loop([string]$FinalStatus, [int]$ExitCode, $Review) {
     $color = if ($ExitCode -eq 0) { 'Green' } else { 'Red' }
     Write-Host ""
     Write-Host "===== LOOP: $FinalStatus =====" -ForegroundColor $color
+    Write-Host "run:       $runIdSafe"
     Write-Host "tarea:     $firstLine"
     Write-Host "rama:      $branch"
     Write-Host "worktree:  $wt"
     Write-Host "modelos:   implementer=$ImplementerModel reviewer=$ReviewerModel"
     Write-Host "intentos:  $($attempts.Count)/$MaxAttempts"
     Write-Host "verify:    $verifyCode"
-    if ($Review) { Write-Host "revisor:   $($Review.verdict)" }
+    if ($Review) {
+        Write-Host "revisor:   $($Review.verdict)"
+        foreach ($reason in @($Review.reasons)) {
+            if ($reason) { Write-Host "  - $reason" }
+        }
+    }
     Write-Host "log:       $logFile"
     Write-Host "sin commit; revisa con: git -C `"$wt`" diff"
     exit $ExitCode
@@ -501,6 +611,7 @@ function Complete-Loop([string]$FinalStatus, [int]$ExitCode, $Review) {
 
 if ($status -eq 'GUARDRAIL_BLOCKED') { Complete-Loop 'GUARDRAIL_BLOCKED' 1 $null }
 if ($status -eq 'TIMEOUT') { Complete-Loop 'TIMEOUT' 1 $null }
+if ($status -eq 'NEEDS_HUMAN') { Complete-Loop 'NEEDS_HUMAN' 3 $null }
 if (-not $candidateOk) { Complete-Loop 'FAILED' 1 $null }
 
 # ---------------------------------------------------------------------------
@@ -508,6 +619,7 @@ if (-not $candidateOk) { Complete-Loop 'FAILED' 1 $null }
 # ---------------------------------------------------------------------------
 Write-Host ""
 Write-Host "== Revision independiente ($ReviewerModel) ==" -ForegroundColor Cyan
+Write-RunStatus 'RUNNING' 'review'
 
 $changes = @(Get-WorktreeChanges -Wt $wt)
 $changedPaths = @($changes | ForEach-Object { $_.Path })
@@ -573,7 +685,7 @@ if (Test-Path -LiteralPath $verdictPath) { Remove-Item -LiteralPath $verdictPath
 
 $reviewRes = Invoke-ProcessCapture -FileName 'powershell.exe' -Arguments @(
     '-NoProfile', '-ExecutionPolicy', 'Bypass',
-    '-File', (Join-Path $repoRoot 'scripts\review.ps1'),
+    '-File', (Join-Path $scriptDir 'review.ps1'),
     '-Worktree', $wt, '-ReviewerModel', $ReviewerModel,
     '-TimeoutMinutes', [string]$TimeoutMinutes, '-LogDir', $logDir
 ) -WorkingDirectory $wt -TimeoutMinutes ($TimeoutMinutes + 5)

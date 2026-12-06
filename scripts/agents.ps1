@@ -30,7 +30,15 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$registryPath = Join-Path $root 'agents\registry.json'
+$registryCandidates = @(
+    (Join-Path $PSScriptRoot 'registry.json'),
+    (Join-Path $root 'agents\registry.json')
+)
+$registryPath = ''
+foreach ($c in $registryCandidates) {
+    if (Test-Path -LiteralPath $c) { $registryPath = $c; break }
+}
+if (-not $registryPath) { $registryPath = $registryCandidates[$registryCandidates.Count - 1] }
 
 if (-not (Test-Path -LiteralPath $registryPath)) {
     Write-Host "FAIL: falta el registro $registryPath" -ForegroundColor Red

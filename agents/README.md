@@ -55,6 +55,32 @@ Cada CLI nuevo se registra en `registry.json` con `headless`, `roles` y `status`
 - Con `-RequireDifferentProvider` aborta además si comparten proveedor (prefijo antes de `/`).
 - Sin ese flag, avisa cuando comparten proveedor. Hoy los dos modelos por defecto son `opencode/*`, así que el aviso aparece: es esperado hasta conectar Mistral u otro proveedor.
 
+## Instalación global
+
+Las definiciones globales (agentes y comando `/task`) están en `agents/defs/`:
+
+```
+agents/defs/agents/implementer.md
+agents/defs/agents/reviewer.md
+agents/defs/agents/loop-orchestrator.md
+agents/defs/commands/task.md
+```
+
+`scripts/install.ps1` las copia a la configuración global de OpenCode junto con el motor:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1 -Check   # solo compara hashes
+```
+
+Destino por defecto: `%USERPROFILE%\.config\opencode`
+
+- `scripts/*.ps1` y `registry.json` -> `<config>\loop\`
+- `defs\agents\*.md` -> `<config>\agents\`
+- `defs\commands\*.md` -> `<config>\commands\`
+
+Con eso, `/task <texto>` funciona en cualquier proyecto sin copiar nada. El comando usa `agent: loop-orchestrator` con `subagent: true`; el orquestador lanza el motor desacoplado y hace polling con `status.ps1`. Override por proyecto: `.opencode/loop.json` (verify, rutas) y `.opencode/agents` si hace falta.
+
 ## Notas
 
 - `kilo` está instalado pero bloqueado por login (403/429). No se usa hasta resolver la auth.

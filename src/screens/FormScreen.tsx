@@ -2,12 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types/navigation';
-import { FormField, PatientData } from '../types/models';
+import { FieldType, FormField, PatientData } from '../types/models';
 import { getActiveFormFields, getActiveSchemaVersionId } from '../db/formFields.repo';
 import { createPatientRecord, getPatientRecord, updatePatientRecord } from '../db/patientRecords.repo';
 import DynamicField from '../components/DynamicField';
 import DateField from '../components/DateField';
 import { parseDateDDMMYY } from '../utils/dateFormat';
+import { getDisplayLabel } from '../utils/fieldLabels';
 import SelectField from '../components/SelectField';
 import Screen from '../components/ui/Screen';
 import Card from '../components/ui/Card';
@@ -20,6 +21,17 @@ import { spacing } from '../theme/spacing';
 type Props = NativeStackScreenProps<RootStackParamList, 'Form'>;
 
 const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+
+const FIELD_TYPE_OVERRIDES: Record<string, FieldType> = {
+  fecha_nacimiento: 'date',
+  fecha_consulta: 'date',
+  edad: 'calculated',
+  grupo_sanguineo: 'select',
+};
+
+function getEffectiveType(field: FormField): FieldType {
+  return FIELD_TYPE_OVERRIDES[field.name] ?? field.type;
+}
 
 function getFieldOptions(field: FormField): string[] {
   if (field.name === 'grupo_sanguineo') return BLOOD_TYPES;
@@ -94,7 +106,7 @@ export default function FormScreen({ navigation, route }: Props) {
 
         for (const field of activeFields) {
           const sourceField = getSourceField(field);
-          if (field.type === 'calculated' && sourceField) {
+          if (getEffectiveType(field) === 'calculated' && sourceField) {
             const age = calculateAge(initial[sourceField] ?? '');
             initial[field.name] = age === null ? '' : String(age);
           }
@@ -116,7 +128,7 @@ export default function FormScreen({ navigation, route }: Props) {
       const next = { ...prev, [name]: value };
       for (const field of fields) {
         const sourceField = getSourceField(field);
-        if (field.type === 'calculated' && sourceField === name) {
+        if (getEffectiveType(field) === 'calculated' && sourceField === name) {
           const age = calculateAge(value);
           next[field.name] = age === null ? '' : String(age);
         }
@@ -132,6 +144,7 @@ export default function FormScreen({ navigation, route }: Props) {
 
     for (const field of fields) {
       const raw = (values[field.name] ?? '').trim();
+      const type = getEffectiveType(field);
       if (field.required && raw === '') {
         nextErrors[field.name] = 'Este campo es obligatorio.';
         continue;
@@ -140,27 +153,27 @@ export default function FormScreen({ navigation, route }: Props) {
         data[field.name] = null;
         continue;
       }
-      if (field.type === 'date') {
+      if (type === 'date') {
         if (!parseDateDDMMYY(raw)) {
           nextErrors[field.name] = 'Seleccione una fecha válida.';
           continue;
         }
         data[field.name] = raw;
-      } else if (field.type === 'select') {
+      } else if (type === 'select') {
         const options = getFieldOptions(field);
         if (options.length > 0 && !options.includes(raw)) {
           nextErrors[field.name] = 'Seleccione una opción válida.';
           continue;
         }
         data[field.name] = raw;
-      } else if (field.type === 'calculated') {
+      } else if (type === 'calculated') {
         const age = calculateAge(values[getSourceField(field) ?? ''] ?? '');
         if (age === null) {
           nextErrors[field.name] = 'Complete la fecha de nacimiento.';
           continue;
         }
         data[field.name] = age;
-      } else if (field.type === 'number') {
+      } else if (type === 'number') {
         const num = Number(raw);
         if (Number.isNaN(num)) {
           nextErrors[field.name] = 'Debe ser un número válido.';
@@ -206,7 +219,7 @@ export default function FormScreen({ navigation, route }: Props) {
       <Screen>
         <EmptyState
           title="No hay campos activos"
-          message="Sincroniza el esquema desde el inicio antes de crear una captura."
+          message="No se pudieron cargar los campos del formulario. Reinicia la app para intentarlo de nuevo."
         />
       </Screen>
     );
@@ -216,17 +229,18 @@ export default function FormScreen({ navigation, route }: Props) {
     <Screen scroll contentStyle={{ paddingBottom: spacing.xl + 70 }}>
       <View style={styles.intro}>
         <Text style={styles.title}>{isEdit ? 'Editar captura' : 'Nueva captura'}</Text>
-        <Text style={styles.subtitle}>Complete la información solicitada por el formulario sincronizado.</Text>
+        <Text style={styles.subtitle}>Complete la información solicitada por el formulario.</Text>
       </View>
 
       <Card>
         {fields.map((field) => {
-          const label = field.label || field.name;
+          const type = getEffectiveType(field);
+          const label = getDisplayLabel(field.name);
           const value = values[field.name] ?? '';
           const error = errors[field.name];
           const maxDate = field.name === 'fecha_nacimiento' ? new Date() : undefined;
 
-          if (field.type === 'date') {
+          if (type === 'date') {
             return (
               <DateField
                 key={field.id}
@@ -240,7 +254,7 @@ export default function FormScreen({ navigation, route }: Props) {
             );
           }
 
-          if (field.type === 'select') {
+          if (type === 'select') {
             return (
               <SelectField
                 key={field.id}
@@ -254,7 +268,7 @@ export default function FormScreen({ navigation, route }: Props) {
             );
           }
 
-          if (field.type === 'calculated') {
+          if (type === 'calculated') {
             return (
               <View key={field.id} style={styles.calculatedContainer}>
                 <Text style={styles.calculatedLabel}>{label}</Text>

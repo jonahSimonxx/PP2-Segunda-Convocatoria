@@ -21,8 +21,9 @@ export async function getActiveSchemaVersionId(): Promise<number | null> {
   return row?.id ?? null;
 }
 
-export async function syncFormSchemaFromMock(): Promise<{ versionId: number; fields: FormField[] }> {
-  const apiFields: ApiFormField[] = await fetchFormSchemaMock();
+async function saveFormSchema(
+  apiFields: ApiFormField[],
+): Promise<{ versionId: number; fields: FormField[] }> {
   const db = await getDb();
   const rawPayload = JSON.stringify(apiFields);
 
@@ -61,4 +62,30 @@ export async function syncFormSchemaFromMock(): Promise<{ versionId: number; fie
 
   const fields = await getActiveFormFields();
   return { versionId, fields };
+}
+
+export async function syncFormSchemaFromMock(): Promise<{ versionId: number; fields: FormField[] }> {
+  const apiFields = await fetchFormSchemaMock();
+  return saveFormSchema(apiFields);
+}
+
+export async function ensureCurrentFormSchema(): Promise<void> {
+  const apiFields = await fetchFormSchemaMock();
+  const currentFields = await getActiveFormFields();
+
+  const isCurrent =
+    currentFields.length === apiFields.length &&
+    apiFields.every((apiField) => {
+      const stored = currentFields.find((field) => field.name === apiField.name);
+      if (!stored) return false;
+      return (
+        stored.type === apiField.type &&
+        (stored.label ?? '') === (apiField.label ?? '') &&
+        Boolean(stored.required) === Boolean(apiField.required)
+      );
+    });
+
+  if (!isCurrent) {
+    await saveFormSchema(apiFields);
+  }
 }

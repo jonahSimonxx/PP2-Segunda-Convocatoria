@@ -3,7 +3,7 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types/navigation';
-import { getActiveFormFields, syncFormSchemaFromMock } from '../db/formFields.repo';
+import { getActiveFormFields } from '../db/formFields.repo';
 import { getPendingPatientRecords, listPatientRecords, markRecordsSynced } from '../db/patientRecords.repo';
 import { pushPatientRecordsMock } from '../services/syncApi.mock';
 import Screen from '../components/ui/Screen';
@@ -46,20 +46,6 @@ export default function HomeScreen({ navigation }: Props) {
       refresh();
     }, [refresh]),
   );
-
-  const handleSyncSchema = async () => {
-    try {
-      setBusy('schema');
-      const result = await syncFormSchemaFromMock();
-      await refresh();
-      Alert.alert('Esquema sincronizado', `Versión ${result.versionId} con ${result.fields.length} campos.`);
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Error desconocido';
-      Alert.alert('Error al sincronizar esquema', msg);
-    } finally {
-      setBusy(null);
-    }
-  };
 
   const handleSyncRecords = async () => {
     try {
@@ -106,25 +92,11 @@ export default function HomeScreen({ navigation }: Props) {
         )}
       </Card>
 
-      {fieldCount === 0 && !loading ? (
-        <View style={styles.hintBox}>
-          <Text style={styles.hintTitle}>Primer paso</Text>
-          <Text style={styles.hintText}>Sincroniza los campos del formulario para poder crear capturas.</Text>
-        </View>
-      ) : null}
-
-      <AppButton
-        label="Sincronizar campos"
-        onPress={handleSyncSchema}
-        loading={busy === 'schema'}
-        disabled={busy !== null}
-        variant="primary"
-      />
       <AppButton
         label="Nueva captura"
         onPress={() => navigation.navigate('Form')}
         disabled={busy !== null || fieldCount === 0}
-        variant="secondary"
+        variant="primary"
       />
       <AppButton
         label="Ver capturas"
@@ -173,14 +145,4 @@ const styles = StyleSheet.create({
   statValue: { fontSize: 24, fontWeight: '800', color: colors.primaryDark },
   statValueHighlight: { color: colors.status.pending.text },
   statLabel: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
-  hintBox: {
-    backgroundColor: colors.status.pending.bg,
-    borderColor: colors.status.pending.border,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: spacing.md,
-    marginBottom: spacing.lg,
-  },
-  hintTitle: { fontWeight: '700', color: colors.status.pending.text, marginBottom: 4 },
-  hintText: { color: colors.status.pending.text, fontSize: 13 },
 });

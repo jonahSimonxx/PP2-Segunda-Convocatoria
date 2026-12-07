@@ -6,6 +6,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { initDatabase } from './src/db/database';
+import { ensureCurrentFormSchema } from './src/db/formFields.repo';
 import HomeScreen from './src/screens/HomeScreen';
 import FormScreen from './src/screens/FormScreen';
 import RecordsScreen from './src/screens/RecordsScreen';
@@ -34,6 +35,7 @@ export default function App() {
     const bootstrap = async () => {
       try {
         await initDatabase();
+        await ensureCurrentFormSchema();
         setReady(true);
       } catch (e) {
         const msg = e instanceof Error ? e.message : 'Error inicializando la base de datos';

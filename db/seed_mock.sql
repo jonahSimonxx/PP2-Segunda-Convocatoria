@@ -43,7 +43,7 @@ FROM inserted_schema
 CROSS JOIN (
   SELECT 'nombre_completo' AS name, 'string' AS type, 'Nombre completo' AS label, TRUE AS required, 1 AS sort_order UNION ALL
   SELECT 'carnet_identidad','string','Carnet de identidad',TRUE,2 UNION ALL
-  SELECT 'fecha_nacimiento','date','Fecha de nacimiento',FALSE,3 UNION ALL
+  SELECT 'fecha_nacimiento','date','Fecha de Nacimiento (DD-MM-AA)',FALSE,3 UNION ALL
   SELECT 'edad','number','Edad',FALSE,4 UNION ALL
   SELECT 'sexo','string','Sexo',FALSE,5 UNION ALL
   SELECT 'telefono','string','Telefono',FALSE,6 UNION ALL
@@ -59,7 +59,7 @@ CROSS JOIN (
   SELECT 'antecedentes','string','Antecedentes patologicos',FALSE,16 UNION ALL
   SELECT 'motivo_consulta','string','Motivo de consulta',FALSE,17 UNION ALL
   SELECT 'observaciones','string','Observaciones',FALSE,18 UNION ALL
-  SELECT 'fecha_consulta','date','Fecha de consulta',FALSE,19
+  SELECT 'fecha_consulta','date','Fecha de Consulta (DD-MM-AA)',FALSE,19
 ) f;
 
 INSERT INTO patient_records (schema_version_id, data, sync_status, captured_at)

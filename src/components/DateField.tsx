@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { colors } from '../theme/colors';
 import { radius, spacing } from '../theme/spacing';
+import { DATE_FORMAT_LABEL, formatDateDDMMYY, parseDateDDMMYY } from '../utils/dateFormat';
 
 interface Props {
   label: string;
@@ -14,32 +15,6 @@ interface Props {
   placeholder?: string;
 }
 
-const pad = (value: number) => String(value).padStart(2, '0');
-
-export function formatDateDDMMYY(date: Date): string {
-  return `${pad(date.getDate())}-${pad(date.getMonth() + 1)}-${String(date.getFullYear()).slice(-2)}`;
-}
-
-export function parseDateDDMMYY(value: string): Date | null {
-  const match = /^(\d{2})-(\d{2})-(\d{2})$/.exec(value.trim());
-  if (!match) return null;
-
-  const day = Number(match[1]);
-  const month = Number(match[2]);
-  const year = 2000 + Number(match[3]);
-  const date = new Date(year, month - 1, day);
-
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  ) {
-    return null;
-  }
-
-  return date;
-}
-
 export default function DateField({
   label,
   value,
@@ -47,7 +22,7 @@ export default function DateField({
   error,
   required,
   maximumDate,
-  placeholder = 'Seleccionar fecha',
+  placeholder = DATE_FORMAT_LABEL,
 }: Props) {
   const [showPicker, setShowPicker] = useState(false);
 
@@ -74,6 +49,8 @@ export default function DateField({
       <Pressable
         style={[styles.button, error ? styles.buttonError : null]}
         onPress={() => setShowPicker(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`Seleccionar ${label}, formato ${DATE_FORMAT_LABEL}`}
       >
         <Text style={value ? styles.value : styles.placeholder}>
           {value || placeholder}

@@ -5,7 +5,7 @@ export async function fetchFormSchemaMock(): Promise<ApiFormField[]> {
   return [
     { name: 'nombre_completo', type: 'string', label: 'Nombre completo', required: true },
     { name: 'carnet_identidad', type: 'string', label: 'Carnet de identidad', required: true },
-    { name: 'fecha_nacimiento', type: 'date', label: 'Fecha de nacimiento', format: 'dd-mm-yy' },
+    { name: 'fecha_nacimiento', type: 'date', label: 'Fecha de Nacimiento (DD-MM-AA)', format: 'DD-MM-AA' },
     { name: 'edad', type: 'calculated', label: 'Edad', sourceField: 'fecha_nacimiento' },
     { name: 'sexo', type: 'string', label: 'Sexo' },
     { name: 'telefono', type: 'string', label: 'Teléfono' },
@@ -21,6 +21,6 @@ export async function fetchFormSchemaMock(): Promise<ApiFormField[]> {
     { name: 'antecedentes', type: 'string', label: 'Antecedentes patológicos' },
     { name: 'motivo_consulta', type: 'string', label: 'Motivo de consulta' },
     { name: 'observaciones', type: 'string', label: 'Observaciones' },
-    { name: 'fecha_consulta', type: 'date', label: 'Fecha de consulta', format: 'dd-mm-yy' },
+    { name: 'fecha_consulta', type: 'date', label: 'Fecha de Consulta (DD-MM-AA)', format: 'DD-MM-AA' },
   ];
 }

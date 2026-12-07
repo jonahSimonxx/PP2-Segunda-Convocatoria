@@ -20,7 +20,7 @@ VALUES (
 WITH fields(name, type, label, required, sort_order) AS (
   SELECT 'nombre_completo','string','Nombre completo',1,1 UNION ALL
   SELECT 'carnet_identidad','string','Carnet de identidad',1,2 UNION ALL
-  SELECT 'fecha_nacimiento','date','Fecha de nacimiento',0,3 UNION ALL
+  SELECT 'fecha_nacimiento','date','Fecha de Nacimiento (DD-MM-AA)',0,3 UNION ALL
   SELECT 'edad','number','Edad',0,4 UNION ALL
   SELECT 'sexo','string','Sexo',0,5 UNION ALL
   SELECT 'telefono','string','Telefono',0,6 UNION ALL
@@ -36,7 +36,7 @@ WITH fields(name, type, label, required, sort_order) AS (
   SELECT 'antecedentes','string','Antecedentes patologicos',0,16 UNION ALL
   SELECT 'motivo_consulta','string','Motivo de consulta',0,17 UNION ALL
   SELECT 'observaciones','string','Observaciones',0,18 UNION ALL
-  SELECT 'fecha_consulta','date','Fecha de consulta',0,19
+  SELECT 'fecha_consulta','date','Fecha de Consulta (DD-MM-AA)',0,19
 )
 INSERT INTO form_fields (schema_version_id, name, type, label, required, sort_order)
 SELECT sv.id, f.name, f.type, f.label, f.required, f.sort_order

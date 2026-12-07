@@ -10,6 +10,7 @@ import DateField from '../components/DateField';
 import { parseDateDDMMYY } from '../utils/dateFormat';
 import { getDisplayLabel } from '../utils/fieldLabels';
 import SelectField from '../components/SelectField';
+import NumberSelectField from '../components/NumberSelectField';
 import Screen from '../components/ui/Screen';
 import Card from '../components/ui/Card';
 import AppButton from '../components/ui/AppButton';
@@ -21,12 +22,16 @@ import { spacing } from '../theme/spacing';
 type Props = NativeStackScreenProps<RootStackParamList, 'Form'>;
 
 const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+const SEX_TYPES = ['M', 'F'];
 
 const FIELD_TYPE_OVERRIDES: Record<string, FieldType> = {
   fecha_nacimiento: 'date',
   fecha_consulta: 'date',
   edad: 'calculated',
+  sexo: 'select',
   grupo_sanguineo: 'select',
+  estatura_cm: 'number',
+  peso_kg: 'number',
 };
 
 function getEffectiveType(field: FormField): FieldType {
@@ -35,6 +40,7 @@ function getEffectiveType(field: FormField): FieldType {
 
 function getFieldOptions(field: FormField): string[] {
   if (field.name === 'grupo_sanguineo') return BLOOD_TYPES;
+  if (field.name === 'sexo') return SEX_TYPES;
   try {
     const extra = JSON.parse(field.extra || '{}') as { options?: string[] };
     return Array.isArray(extra.options) ? extra.options : [];
@@ -261,6 +267,40 @@ export default function FormScreen({ navigation, route }: Props) {
                 label={label}
                 value={value}
                 options={getFieldOptions(field)}
+                onChange={(nextValue) => handleChange(field.name, nextValue)}
+                error={error}
+                required={Boolean(field.required)}
+              />
+            );
+          }
+
+          if (field.name === 'estatura_cm') {
+            return (
+              <NumberSelectField
+                key={field.id}
+                label={label}
+                value={value}
+                unit="cm"
+                min={80}
+                max={250}
+                initialValue={170}
+                onChange={(nextValue) => handleChange(field.name, nextValue)}
+                error={error}
+                required={Boolean(field.required)}
+              />
+            );
+          }
+
+          if (field.name === 'peso_kg') {
+            return (
+              <NumberSelectField
+                key={field.id}
+                label={label}
+                value={value}
+                unit="kg"
+                min={20}
+                max={300}
+                initialValue={70}
                 onChange={(nextValue) => handleChange(field.name, nextValue)}
                 error={error}
                 required={Boolean(field.required)}

@@ -17,7 +17,7 @@ WITH inserted_schema AS (
       {"name":"carnet_identidad","type":"string"},
       {"name":"fecha_nacimiento","type":"date"},
       {"name":"edad","type":"number"},
-      {"name":"sexo","type":"string"},
+      {"name":"sexo","type":"select"},
       {"name":"telefono","type":"string"},
       {"name":"direccion","type":"string"},
       {"name":"estatura_cm","type":"number"},
@@ -45,7 +45,7 @@ CROSS JOIN (
   SELECT 'carnet_identidad','string','Carnet de identidad',TRUE,2 UNION ALL
   SELECT 'fecha_nacimiento','date','Fecha de Nacimiento (DD-MM-AA)',FALSE,3 UNION ALL
   SELECT 'edad','number','Edad',FALSE,4 UNION ALL
-  SELECT 'sexo','string','Sexo',FALSE,5 UNION ALL
+  SELECT 'sexo','select','Sexo',FALSE,5 UNION ALL
   SELECT 'telefono','string','Telefono',FALSE,6 UNION ALL
   SELECT 'direccion','string','Direccion',FALSE,7 UNION ALL
   SELECT 'estatura_cm','number','Estatura (cm)',FALSE,8 UNION ALL
@@ -65,7 +65,7 @@ CROSS JOIN (
 INSERT INTO patient_records (schema_version_id, data, sync_status, captured_at)
 SELECT
   sv.id,
-  '{"nombre_completo":"Maria Gonzalez Perez","carnet_identidad":"12345678901","fecha_nacimiento":"15-03-85","edad":41,"sexo":"Femenino","telefono":"55512345","direccion":"Calle 12 #45","estatura_cm":165,"peso_kg":62,"grupo_sanguineo":"O+","medico_familia":"Dr. Luis Ruiz","consultorio":"CMF Centro","enfermedades":"Hipertension","tratamiento_activo":"Enalapril 10 mg","alergias":"Penicilina","antecedentes":"Ninguno","motivo_consulta":"Control","observaciones":"","fecha_consulta":"05-12-26"}'::jsonb,
+  '{"nombre_completo":"Maria Gonzalez Perez","carnet_identidad":"12345678901","fecha_nacimiento":"15-03-85","edad":41,"sexo":"F","telefono":"55512345","direccion":"Calle 12 #45","estatura_cm":165,"peso_kg":62,"grupo_sanguineo":"O+","medico_familia":"Dr. Luis Ruiz","consultorio":"CMF Centro","enfermedades":"Hipertension","tratamiento_activo":"Enalapril 10 mg","alergias":"Penicilina","antecedentes":"Ninguno","motivo_consulta":"Control","observaciones":"","fecha_consulta":"05-12-26"}'::jsonb,
   'pending'::sync_status,
   now()
 FROM form_schema_versions sv WHERE sv.is_active = TRUE LIMIT 1;
@@ -73,7 +73,7 @@ FROM form_schema_versions sv WHERE sv.is_active = TRUE LIMIT 1;
 INSERT INTO patient_records (schema_version_id, data, sync_status, captured_at)
 SELECT
   sv.id,
-  '{"nombre_completo":"Juan Carlos Martinez","carnet_identidad":"98765432109","fecha_nacimiento":"22-07-70","edad":56,"sexo":"Masculino","telefono":"55598765","direccion":"Avenida 8 #12","estatura_cm":178,"peso_kg":80,"grupo_sanguineo":"A+","medico_familia":"Dra. Ana Torres","consultorio":"CMF Norte","enfermedades":"Diabetes tipo 2","tratamiento_activo":"Metformina 500 mg","alergias":"Ninguna","antecedentes":"Infarto 2018","motivo_consulta":"Seguimiento","observaciones":"Glucosa 110","fecha_consulta":"04-12-26"}'::jsonb,
+  '{"nombre_completo":"Juan Carlos Martinez","carnet_identidad":"98765432109","fecha_nacimiento":"22-07-70","edad":56,"sexo":"M","telefono":"55598765","direccion":"Avenida 8 #12","estatura_cm":178,"peso_kg":80,"grupo_sanguineo":"A+","medico_familia":"Dra. Ana Torres","consultorio":"CMF Norte","enfermedades":"Diabetes tipo 2","tratamiento_activo":"Metformina 500 mg","alergias":"Ninguna","antecedentes":"Infarto 2018","motivo_consulta":"Seguimiento","observaciones":"Glucosa 110","fecha_consulta":"04-12-26"}'::jsonb,
   'synced'::sync_status,
   now()
 FROM form_schema_versions sv WHERE sv.is_active = TRUE LIMIT 1;
@@ -81,7 +81,7 @@ FROM form_schema_versions sv WHERE sv.is_active = TRUE LIMIT 1;
 INSERT INTO patient_records (schema_version_id, data, sync_status, captured_at)
 SELECT
   sv.id,
-  '{"nombre_completo":"Ana Belen Rodriguez","carnet_identidad":"45678912345","fecha_nacimiento":"09-11-92","edad":34,"sexo":"Femenino","telefono":"55522211","direccion":"Calle 7 #98","estatura_cm":158,"peso_kg":55,"grupo_sanguineo":"B+","medico_familia":"Dr. Luis Ruiz","consultorio":"CMF Centro","enfermedades":"Asma","tratamiento_activo":"Salbutamol","alergias":"Polvo","antecedentes":"Ninguno","motivo_consulta":"Control","observaciones":"","fecha_consulta":"03-12-26"}'::jsonb,
+  '{"nombre_completo":"Ana Belen Rodriguez","carnet_identidad":"45678912345","fecha_nacimiento":"09-11-92","edad":34,"sexo":"F","telefono":"55522211","direccion":"Calle 7 #98","estatura_cm":158,"peso_kg":55,"grupo_sanguineo":"B+","medico_familia":"Dr. Luis Ruiz","consultorio":"CMF Centro","enfermedades":"Asma","tratamiento_activo":"Salbutamol","alergias":"Polvo","antecedentes":"Ninguno","motivo_consulta":"Control","observaciones":"","fecha_consulta":"03-12-26"}'::jsonb,
   'pending'::sync_status,
   now()
 FROM form_schema_versions sv WHERE sv.is_active = TRUE LIMIT 1;
@@ -89,7 +89,7 @@ FROM form_schema_versions sv WHERE sv.is_active = TRUE LIMIT 1;
 INSERT INTO patient_records (schema_version_id, data, sync_status, captured_at)
 SELECT
   sv.id,
-  '{"nombre_completo":"Pedro Antonio Sanchez","carnet_identidad":"11223344556","fecha_nacimiento":"30-01-60","edad":66,"sexo":"Masculino","telefono":"55544433","direccion":"Avenida 5 #33","estatura_cm":172,"peso_kg":74,"grupo_sanguineo":"AB+","medico_familia":"Dra. Ana Torres","consultorio":"CMF Norte","enfermedades":"Artritis","tratamiento_activo":"Ibuprofeno","alergias":"Ninguna","antecedentes":"Ninguno","motivo_consulta":"Dolor articular","observaciones":"","fecha_consulta":"02-12-26"}'::jsonb,
+  '{"nombre_completo":"Pedro Antonio Sanchez","carnet_identidad":"11223344556","fecha_nacimiento":"30-01-60","edad":66,"sexo":"M","telefono":"55544433","direccion":"Avenida 5 #33","estatura_cm":172,"peso_kg":74,"grupo_sanguineo":"AB+","medico_familia":"Dra. Ana Torres","consultorio":"CMF Norte","enfermedades":"Artritis","tratamiento_activo":"Ibuprofeno","alergias":"Ninguna","antecedentes":"Ninguno","motivo_consulta":"Dolor articular","observaciones":"","fecha_consulta":"02-12-26"}'::jsonb,
   'synced'::sync_status,
   now()
 FROM form_schema_versions sv WHERE sv.is_active = TRUE LIMIT 1;
@@ -97,7 +97,7 @@ FROM form_schema_versions sv WHERE sv.is_active = TRUE LIMIT 1;
 INSERT INTO patient_records (schema_version_id, data, sync_status, captured_at)
 SELECT
   sv.id,
-  '{"nombre_completo":"Lucia Fernandez Diaz","carnet_identidad":"55443322119","fecha_nacimiento":"18-05-01","edad":25,"sexo":"Femenino","telefono":"55577788","direccion":"Calle 3 #21","estatura_cm":160,"peso_kg":58,"grupo_sanguineo":"O-","medico_familia":"Dr. Luis Ruiz","consultorio":"CMF Centro","enfermedades":"Ninguna","tratamiento_activo":"Ninguno","alergias":"Ninguna","antecedentes":"Ninguno","motivo_consulta":"Check-up","observaciones":"","fecha_consulta":"01-12-26"}'::jsonb,
+  '{"nombre_completo":"Lucia Fernandez Diaz","carnet_identidad":"55443322119","fecha_nacimiento":"18-05-01","edad":25,"sexo":"F","telefono":"55577788","direccion":"Calle 3 #21","estatura_cm":160,"peso_kg":58,"grupo_sanguineo":"O-","medico_familia":"Dr. Luis Ruiz","consultorio":"CMF Centro","enfermedades":"Ninguna","tratamiento_activo":"Ninguno","alergias":"Ninguna","antecedentes":"Ninguno","motivo_consulta":"Check-up","observaciones":"","fecha_consulta":"01-12-26"}'::jsonb,
   'pending'::sync_status,
   now()
 FROM form_schema_versions sv WHERE sv.is_active = TRUE LIMIT 1;

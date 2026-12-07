@@ -7,7 +7,7 @@ export async function fetchFormSchemaMock(): Promise<ApiFormField[]> {
     { name: 'carnet_identidad', type: 'string', label: 'Carnet de identidad', required: true },
     { name: 'fecha_nacimiento', type: 'date', label: 'Fecha de Nacimiento (DD-MM-AA)', format: 'DD-MM-AA' },
     { name: 'edad', type: 'calculated', label: 'Edad', sourceField: 'fecha_nacimiento' },
-    { name: 'sexo', type: 'string', label: 'Sexo' },
+    { name: 'sexo', type: 'select', label: 'Sexo', options: ['M', 'F'] },
     { name: 'telefono', type: 'string', label: 'Teléfono' },
     { name: 'direccion', type: 'string', label: 'Dirección' },
     { name: 'estatura_cm', type: 'number', label: 'Estatura (cm)' },

@@ -1,10 +1,15 @@
-export type FieldType = 'string' | 'number';
+export type FieldType = 'string' | 'number' | 'date' | 'select' | 'calculated';
 
 export type SyncStatus = 'pending' | 'synced' | 'error';
 
 export interface ApiFormField {
   name: string;
   type: FieldType;
+  label?: string;
+  required?: boolean;
+  options?: string[];
+  format?: string;
+  sourceField?: string;
 }
 
 export interface FormSchemaVersion {

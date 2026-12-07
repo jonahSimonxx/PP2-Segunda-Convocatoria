@@ -6,6 +6,8 @@ import { FormField, PatientData } from '../types/models';
 import { getActiveFormFields, getActiveSchemaVersionId } from '../db/formFields.repo';
 import { createPatientRecord, getPatientRecord, updatePatientRecord } from '../db/patientRecords.repo';
 import DynamicField from '../components/DynamicField';
+import DateField, { parseDateDDMMYY } from '../components/DateField';
+import SelectField from '../components/SelectField';
 import Screen from '../components/ui/Screen';
 import Card from '../components/ui/Card';
 import AppButton from '../components/ui/AppButton';
@@ -15,6 +17,41 @@ import { colors } from '../theme/colors';
 import { spacing } from '../theme/spacing';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Form'>;
+
+const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+
+function getFieldOptions(field: FormField): string[] {
+  if (field.name === 'grupo_sanguineo') return BLOOD_TYPES;
+  try {
+    const extra = JSON.parse(field.extra || '{}') as { options?: string[] };
+    return Array.isArray(extra.options) ? extra.options : [];
+  } catch {
+    return [];
+  }
+}
+
+function getSourceField(field: FormField): string | null {
+  try {
+    const extra = JSON.parse(field.extra || '{}') as { sourceField?: string };
+    return extra.sourceField ?? (field.name === 'edad' ? 'fecha_nacimiento' : null);
+  } catch {
+    return field.name === 'edad' ? 'fecha_nacimiento' : null;
+  }
+}
+
+function calculateAge(birthDateValue: string): number | null {
+  const birthDate = parseDateDDMMYY(birthDateValue);
+  if (!birthDate) return null;
+
+  const today = new Date();
+  let age = today.getFullYear() - birthDate.getFullYear();
+  const beforeBirthday =
+    today.getMonth() < birthDate.getMonth() ||
+    (today.getMonth() === birthDate.getMonth() && today.getDate() < birthDate.getDate());
+  if (beforeBirthday) age -= 1;
+
+  return age >= 0 && age <= 120 ? age : null;
+}
 
 export default function FormScreen({ navigation, route }: Props) {
   const recordId = route.params?.recordId;
@@ -53,6 +90,15 @@ export default function FormScreen({ navigation, route }: Props) {
             initial[f.name] = v === null || v === undefined ? '' : String(v);
           }
         }
+
+        for (const field of activeFields) {
+          const sourceField = getSourceField(field);
+          if (field.type === 'calculated' && sourceField) {
+            const age = calculateAge(initial[sourceField] ?? '');
+            initial[field.name] = age === null ? '' : String(age);
+          }
+        }
+
         setValues(initial);
       } catch (e) {
         const msg = e instanceof Error ? e.message : 'Error desconocido';
@@ -65,7 +111,17 @@ export default function FormScreen({ navigation, route }: Props) {
   }, [recordId, navigation]);
 
   const handleChange = (name: string, value: string) => {
-    setValues((prev) => ({ ...prev, [name]: value }));
+    setValues((prev) => {
+      const next = { ...prev, [name]: value };
+      for (const field of fields) {
+        const sourceField = getSourceField(field);
+        if (field.type === 'calculated' && sourceField === name) {
+          const age = calculateAge(value);
+          next[field.name] = age === null ? '' : String(age);
+        }
+      }
+      return next;
+    });
     setErrors((prev) => ({ ...prev, [name]: '' }));
   };
 
@@ -83,7 +139,27 @@ export default function FormScreen({ navigation, route }: Props) {
         data[field.name] = null;
         continue;
       }
-      if (field.type === 'number') {
+      if (field.type === 'date') {
+        if (!parseDateDDMMYY(raw)) {
+          nextErrors[field.name] = 'Seleccione una fecha válida.';
+          continue;
+        }
+        data[field.name] = raw;
+      } else if (field.type === 'select') {
+        const options = getFieldOptions(field);
+        if (options.length > 0 && !options.includes(raw)) {
+          nextErrors[field.name] = 'Seleccione una opción válida.';
+          continue;
+        }
+        data[field.name] = raw;
+      } else if (field.type === 'calculated') {
+        const age = calculateAge(values[getSourceField(field) ?? ''] ?? '');
+        if (age === null) {
+          nextErrors[field.name] = 'Complete la fecha de nacimiento.';
+          continue;
+        }
+        data[field.name] = age;
+      } else if (field.type === 'number') {
         const num = Number(raw);
         if (Number.isNaN(num)) {
           nextErrors[field.name] = 'Debe ser un número válido.';
@@ -143,15 +219,61 @@ export default function FormScreen({ navigation, route }: Props) {
       </View>
 
       <Card>
-        {fields.map((field) => (
-          <DynamicField
-            key={field.id}
-            field={field}
-            value={values[field.name] ?? ''}
-            onChange={handleChange}
-            error={errors[field.name]}
-          />
-        ))}
+        {fields.map((field) => {
+          const label = field.label || field.name;
+          const value = values[field.name] ?? '';
+          const error = errors[field.name];
+          const maxDate = field.name === 'fecha_nacimiento' ? new Date() : undefined;
+
+          if (field.type === 'date') {
+            return (
+              <DateField
+                key={field.id}
+                label={label}
+                value={value}
+                onChange={(nextValue) => handleChange(field.name, nextValue)}
+                error={error}
+                required={Boolean(field.required)}
+                maximumDate={maxDate}
+              />
+            );
+          }
+
+          if (field.type === 'select') {
+            return (
+              <SelectField
+                key={field.id}
+                label={label}
+                value={value}
+                options={getFieldOptions(field)}
+                onChange={(nextValue) => handleChange(field.name, nextValue)}
+                error={error}
+                required={Boolean(field.required)}
+              />
+            );
+          }
+
+          if (field.type === 'calculated') {
+            return (
+              <View key={field.id} style={styles.calculatedContainer}>
+                <Text style={styles.calculatedLabel}>{label}</Text>
+                <View style={styles.calculatedValueBox}>
+                  <Text style={styles.calculatedValue}>{value || 'Se calcula automáticamente'}</Text>
+                </View>
+              </View>
+            );
+          }
+
+          return (
+            <DynamicField
+              key={field.id}
+              field={field}
+              value={value}
+              onChange={handleChange}
+              error={error}
+            />
+          );
+        })}
 
         <AppButton
           label={isEdit ? 'Actualizar captura' : 'Guardar captura'}
@@ -169,4 +291,16 @@ const styles = StyleSheet.create({
   intro: { marginBottom: spacing.lg },
   title: { fontSize: 20, fontWeight: '800', color: colors.text },
   subtitle: { fontSize: 13, color: colors.gray, marginTop: 4 },
+  calculatedContainer: { marginBottom: spacing.lg },
+  calculatedLabel: { fontSize: 14, fontWeight: '700', marginBottom: spacing.sm, color: colors.text },
+  calculatedValueBox: {
+    minHeight: 48,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
+    borderRadius: 12,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.background,
+  },
+  calculatedValue: { fontSize: 16, color: colors.gray },
 });

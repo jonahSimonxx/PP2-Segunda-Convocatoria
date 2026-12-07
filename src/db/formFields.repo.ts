@@ -40,9 +40,21 @@ export async function syncFormSchemaFromMock(): Promise<{ versionId: number; fie
     for (let i = 0; i < apiFields.length; i++) {
       const field = apiFields[i];
       await db.runAsync(
-        `INSERT INTO form_fields (schema_version_id, name, type, label, required, sort_order, is_active)
-         VALUES (?, ?, ?, ?, 0, ?, 1)`,
-        [versionId, field.name, field.type, field.name, i + 1],
+        `INSERT INTO form_fields (schema_version_id, name, type, label, required, sort_order, is_active, validation, extra)
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+        [
+          versionId,
+          field.name,
+          field.type,
+          field.label ?? field.name,
+          field.required ? 1 : 0,
+          i + 1,
+          JSON.stringify(field.format ? { format: field.format } : {}),
+          JSON.stringify({
+            ...(field.options ? { options: field.options } : {}),
+            ...(field.sourceField ? { sourceField: field.sourceField } : {}),
+          }),
+        ],
       );
     }
   });

@@ -17,7 +17,6 @@ export default function DynamicField({ field, value, onChange, error }: Props) {
     <View style={styles.container}>
       <Text style={styles.label}>
         {label} {field.required ? <Text style={styles.required}>*</Text> : null}
-        <Text style={styles.type}> ({field.type})</Text>
       </Text>
       <TextInput
         style={[styles.input, error ? styles.inputError : null]}
@@ -36,7 +35,6 @@ const styles = StyleSheet.create({
   container: { marginBottom: spacing.lg },
   label: { fontSize: 14, fontWeight: '700', marginBottom: spacing.sm, color: colors.text },
   required: { color: colors.danger },
-  type: { fontWeight: '400', color: colors.textMuted },
   input: {
     borderWidth: 1,
     borderColor: colors.border,

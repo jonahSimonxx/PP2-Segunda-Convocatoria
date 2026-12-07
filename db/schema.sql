@@ -18,6 +18,7 @@ BEGIN
       'date',
       'datetime',
       'select',
+      'calculated',
       'text'
     );
   END IF;

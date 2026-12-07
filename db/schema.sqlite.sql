@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS form_fields (
   id                INTEGER PRIMARY KEY AUTOINCREMENT,
   schema_version_id INTEGER NOT NULL,
   name              TEXT NOT NULL, -- API: name
-  type              TEXT NOT NULL CHECK (type IN ('string', 'number', 'boolean', 'date', 'datetime', 'select', 'text')), -- API: type
+  type              TEXT NOT NULL CHECK (type IN ('string', 'number', 'boolean', 'date', 'datetime', 'select', 'calculated', 'text')), -- API: type
   label             TEXT,
   required          INTEGER NOT NULL DEFAULT 0 CHECK (required IN (0, 1)),
   sort_order        INTEGER NOT NULL DEFAULT 0,

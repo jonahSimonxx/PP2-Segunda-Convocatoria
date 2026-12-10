@@ -1,0 +1,77 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum SyncStatus {
+  pending
+  synced
+  error
+}
+
+model FormSchemaVersion {
+  id         Int           @id @default(autoincrement())
+  source     String        @default("mock")
+  syncedAt   DateTime      @default(now()) @map("synced_at")
+  isActive   Boolean       @default(true) @map("is_active")
+  rawPayload String        @map("raw_payload")
+  notes      String?
+
+  fields  FormField[]
+  records PatientRecord[]
+
+  @@map("form_schema_versions")
+}
+
+model FormField {
+  id              Int      @id @default(autoincrement())
+  schemaVersionId Int      @map("schema_version_id")
+  name            String
+  type            String
+  label           String?
+  required        Boolean  @default(false)
+  sortOrder       Int      @default(0) @map("sort_order")
+  isActive        Boolean  @default(true) @map("is_active")
+  validation      String   @default("{}")
+  extra           String   @default("{}")
+
+  schemaVersion FormSchemaVersion @relation(fields: [schemaVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([schemaVersionId, name])
+  @@index([schemaVersionId, sortOrder, id])
+  @@map("form_fields")
+}
+
+model PatientRecord {
+  id              String     @id
+  schemaVersionId Int?       @map("schema_version_id")
+  data            String     @default("{}")
+  syncStatus      SyncStatus @default(pending) @map("sync_status")
+  syncError       String?    @map("sync_error")
+  syncedAt        DateTime?  @map("synced_at")
+  capturedAt      DateTime   @default(now()) @map("captured_at")
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+
+  schemaVersion FormSchemaVersion? @relation(fields: [schemaVersionId], references: [id], onDelete: SetNull)
+
+  @@index([syncStatus, createdAt])
+  @@index([schemaVersionId])
+  @@map("patient_records")
+}
+
+model SyncRun {
+  id         Int       @id @default(autoincrement())
+  direction  String
+  status     String
+  startedAt  DateTime  @default(now()) @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+  details    String    @default("{}")
+
+  @@index([startedAt])
+  @@map("sync_runs")
+}

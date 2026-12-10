@@ -1,6 +1,6 @@
 import { getDb } from './database';
 import { ApiFormField, FormField } from '../types/models';
-import { fetchFormSchemaMock } from '../services/schemaApi.mock';
+import { fetchFormSchema } from '../services/schemaApi';
 
 export async function getActiveFormFields(): Promise<FormField[]> {
   const db = await getDb();
@@ -33,8 +33,8 @@ async function saveFormSchema(
 
     const result = await db.runAsync(
       `INSERT INTO form_schema_versions (source, is_active, raw_payload, notes)
-       VALUES ('mock', 1, ?, ?)`,
-      [rawPayload, 'Sincronización mock desde tutor'],
+       VALUES ('api', 1, ?, ?)`,
+      [rawPayload, 'Sincronización desde backend'],
     );
     versionId = Number(result.lastInsertRowId);
 
@@ -64,14 +64,27 @@ async function saveFormSchema(
   return { versionId, fields };
 }
 
-export async function syncFormSchemaFromMock(): Promise<{ versionId: number; fields: FormField[] }> {
-  const apiFields = await fetchFormSchemaMock();
+export async function syncFormSchemaFromApi(): Promise<{ versionId: number; fields: FormField[] }> {
+  const apiFields = await fetchFormSchema();
   return saveFormSchema(apiFields);
 }
 
+// Compatibilidad temporal con nombre anterior.
+export const syncFormSchemaFromMock = syncFormSchemaFromApi;
+
 export async function ensureCurrentFormSchema(): Promise<void> {
-  const apiFields = await fetchFormSchemaMock();
   const currentFields = await getActiveFormFields();
+
+  let apiFields: ApiFormField[];
+  try {
+    apiFields = await fetchFormSchema();
+  } catch (error) {
+    if (currentFields.length > 0) {
+      console.warn('No se pudo actualizar el esquema desde la API. Se usa el esquema local.', error);
+      return;
+    }
+    throw error;
+  }
 
   const isCurrent =
     currentFields.length === apiFields.length &&

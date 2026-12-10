@@ -61,3 +61,20 @@ export async function markRecordsSynced(ids: string[]): Promise<void> {
     ids,
   );
 }
+
+export async function markRecordsSyncError(
+  failures: Array<{ id: string; error: string }>,
+): Promise<void> {
+  if (failures.length === 0) return;
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    for (const failure of failures) {
+      await db.runAsync(
+        `UPDATE patient_records
+         SET sync_status = 'error', sync_error = ?
+         WHERE id = ?`,
+        [failure.error, failure.id],
+      );
+    }
+  });
+}

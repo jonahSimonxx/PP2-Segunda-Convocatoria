@@ -4,8 +4,13 @@ import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types/navigation';
 import { getActiveFormFields } from '../db/formFields.repo';
-import { getPendingPatientRecords, listPatientRecords, markRecordsSynced } from '../db/patientRecords.repo';
-import { pushPatientRecordsMock } from '../services/syncApi.mock';
+import {
+  getPendingPatientRecords,
+  listPatientRecords,
+  markRecordsSynced,
+  markRecordsSyncError,
+} from '../db/patientRecords.repo';
+import { pushPatientRecords } from '../services/syncApi';
 import Screen from '../components/ui/Screen';
 import Card from '../components/ui/Card';
 import AppButton from '../components/ui/AppButton';
@@ -55,10 +60,21 @@ export default function HomeScreen({ navigation }: Props) {
         Alert.alert('Sin pendientes', 'No hay capturas pendientes de sincronizar.');
         return;
       }
-      const result = await pushPatientRecordsMock(pending);
+      const result = await pushPatientRecords(pending);
       await markRecordsSynced(result.syncedIds);
+      if (result.failed && result.failed.length > 0) {
+        await markRecordsSyncError(result.failed);
+      }
       await refresh();
-      Alert.alert('Capturas sincronizadas', `${result.syncedIds.length} captura(s) marcada(s) como sincronizadas.`);
+
+      if (result.failed && result.failed.length > 0) {
+        Alert.alert(
+          'Sincronización parcial',
+          `${result.syncedIds.length} sincronizada(s), ${result.failed.length} con error.`,
+        );
+      } else {
+        Alert.alert('Capturas sincronizadas', `${result.syncedIds.length} captura(s) marcada(s) como sincronizadas.`);
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Error desconocido';
       Alert.alert('Error al sincronizar capturas', msg);

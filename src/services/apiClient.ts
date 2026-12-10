@@ -1,0 +1,57 @@
+const DEFAULT_API_URL = 'http://localhost:3000';
+
+function getBaseUrl(): string {
+  const raw = process.env.EXPO_PUBLIC_API_URL?.trim();
+  const base = raw && raw.length > 0 ? raw : DEFAULT_API_URL;
+  return base.replace(/\/+$/, '');
+}
+
+export class ApiError extends Error {
+  status: number;
+  body: unknown;
+
+  constructor(message: string, status: number, body: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.body = body;
+  }
+}
+
+export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const url = `${getBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
+  const headers = new Headers(init?.headers);
+
+  if (init?.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const response = await fetch(url, {
+    ...init,
+    headers,
+  });
+
+  const text = await response.text();
+  let body: unknown = null;
+  if (text) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = text;
+    }
+  }
+
+  if (!response.ok) {
+    const message =
+      body && typeof body === 'object' && 'error' in body && typeof (body as { error?: unknown }).error === 'string'
+        ? (body as { error: string }).error
+        : `HTTP ${response.status}`;
+    throw new ApiError(message, response.status, body);
+  }
+
+  return body as T;
+}
+
+export function getApiBaseUrl(): string {
+  return getBaseUrl();
+}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { HelperText, Snackbar, Text, TextInput } from 'react-native-paper';
 import { RootStackParamList } from '../types/navigation';
 import { FieldType, FormField, PatientData } from '../types/models';
 import { getActiveFormFields, getActiveSchemaVersionId } from '../db/formFields.repo';
@@ -81,6 +82,7 @@ export default function FormScreen({ navigation, route }: Props) {
   const [fields, setFields] = useState<FormField[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [snackbar, setSnackbar] = useState<string | null>(null);
 
   useEffect(() => {
     navigation.setOptions({ title: isEdit ? 'Editar captura' : 'Nueva captura' });
@@ -192,7 +194,10 @@ export default function FormScreen({ navigation, route }: Props) {
     }
 
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return null;
+    if (Object.keys(nextErrors).length > 0) {
+      setSnackbar('Revisá los campos marcados.');
+      return null;
+    }
     return data;
   };
 
@@ -212,7 +217,7 @@ export default function FormScreen({ navigation, route }: Props) {
       navigation.goBack();
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Error desconocido';
-      Alert.alert('Error al guardar', msg);
+      setSnackbar(`Error al guardar: ${msg}`);
     } finally {
       setSaving(false);
     }
@@ -234,8 +239,10 @@ export default function FormScreen({ navigation, route }: Props) {
   return (
     <Screen scroll contentStyle={{ paddingBottom: spacing.xl + 70 }}>
       <View style={styles.intro}>
-        <Text style={styles.title}>{isEdit ? 'Editar captura' : 'Nueva captura'}</Text>
-        <Text style={styles.subtitle}>Complete la información solicitada por el formulario.</Text>
+        <Text variant="headlineSmall" style={styles.title}>{isEdit ? 'Editar captura' : 'Nueva captura'}</Text>
+        <Text variant="bodyMedium" style={styles.subtitle}>
+          Complete la información solicitada. Los campos con * son obligatorios.
+        </Text>
       </View>
 
       <Card>
@@ -311,10 +318,19 @@ export default function FormScreen({ navigation, route }: Props) {
           if (type === 'calculated') {
             return (
               <View key={field.id} style={styles.calculatedContainer}>
-                <Text style={styles.calculatedLabel}>{label}</Text>
-                <View style={styles.calculatedValueBox}>
-                  <Text style={styles.calculatedValue}>{value || 'Se calcula automáticamente'}</Text>
-                </View>
+                <TextInput
+                  mode="outlined"
+                  label={label}
+                  value={value}
+                  editable={false}
+                  placeholder="Se calcula automáticamente"
+                  outlineColor={colors.borderSoft}
+                  activeOutlineColor={colors.primary}
+                  style={styles.calculatedInput}
+                />
+                <HelperText type="info" visible>
+                  Se calcula automáticamente a partir de la fecha de nacimiento.
+                </HelperText>
               </View>
             );
           }
@@ -323,6 +339,7 @@ export default function FormScreen({ navigation, route }: Props) {
             <DynamicField
               key={field.id}
               field={field}
+              label={label}
               value={value}
               onChange={handleChange}
               error={error}
@@ -338,24 +355,25 @@ export default function FormScreen({ navigation, route }: Props) {
           variant="primary"
         />
       </Card>
+
+      <Snackbar visible={Boolean(snackbar)} onDismiss={() => setSnackbar(null)} duration={3000}>
+        {snackbar ?? ''}
+      </Snackbar>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  intro: { marginBottom: spacing.lg },
-  title: { fontSize: 20, fontWeight: '800', color: colors.text },
-  subtitle: { fontSize: 13, color: colors.gray, marginTop: 4 },
-  calculatedContainer: { marginBottom: spacing.lg },
-  calculatedLabel: { fontSize: 14, fontWeight: '700', marginBottom: spacing.sm, color: colors.text },
-  calculatedValueBox: {
-    minHeight: 48,
-    justifyContent: 'center',
+  intro: {
+    marginBottom: spacing.lg,
+    backgroundColor: '#EAF6FA',
+    borderRadius: 18,
+    padding: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.borderSoft,
-    borderRadius: 12,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.background,
+    borderColor: '#CFE6EE',
   },
-  calculatedValue: { fontSize: 16, color: colors.gray },
+  title: { color: colors.primaryDark, fontWeight: '800' },
+  subtitle: { color: colors.gray, marginTop: 6, lineHeight: 20 },
+  calculatedContainer: { marginBottom: spacing.sm },
+  calculatedInput: { backgroundColor: colors.background },
 });

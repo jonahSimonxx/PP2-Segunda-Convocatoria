@@ -1,0 +1,29 @@
+{
+  "kind": "collectionType",
+  "collectionName": "patient_records",
+  "info": {
+    "singularName": "patient-record",
+    "pluralName": "patient-records",
+    "displayName": "Patient Record",
+    "description": "Capturas de pacientes sincronizadas desde la app"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "localId": { "type": "string", "required": true, "unique": true },
+    "schemaVersionId": { "type": "integer" },
+    "data": { "type": "json" },
+    "syncStatus": {
+      "type": "enumeration",
+      "enum": ["pending", "synced", "error"],
+      "default": "synced"
+    },
+    "syncError": { "type": "text" },
+    "syncedAt": { "type": "datetime" },
+    "capturedAt": { "type": "datetime" },
+    "createdAtLocal": { "type": "datetime" },
+    "updatedAtLocal": { "type": "datetime" }
+  }
+}

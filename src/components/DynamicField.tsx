@@ -1,50 +1,44 @@
 import React from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { HelperText, TextInput } from 'react-native-paper';
 import { FormField } from '../types/models';
 import { colors } from '../theme/colors';
-import { radius, spacing } from '../theme/spacing';
+import { spacing } from '../theme/spacing';
 
 interface Props {
   field: FormField;
   value: string;
   onChange: (name: string, value: string) => void;
   error?: string;
+  label?: string;
 }
 
-export default function DynamicField({ field, value, onChange, error }: Props) {
-  const label = field.label || field.name;
+export default function DynamicField({ field, value, onChange, error, label: labelProp }: Props) {
+  const label = labelProp || field.label || field.name;
+  const labelText = field.required ? `${label} *` : label;
+
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>
-        {label} {field.required ? <Text style={styles.required}>*</Text> : null}
-      </Text>
       <TextInput
-        style={[styles.input, error ? styles.inputError : null]}
+        mode="outlined"
+        label={labelText}
         value={value}
         onChangeText={(text) => onChange(field.name, text)}
         keyboardType={field.type === 'number' ? 'numeric' : 'default'}
         placeholder={`Ingrese ${label.toLowerCase()}`}
-        placeholderTextColor={colors.textMuted}
+        error={Boolean(error)}
+        outlineColor={colors.border}
+        activeOutlineColor={colors.primary}
+        style={styles.input}
       />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <HelperText type="error" visible={Boolean(error)}>
+        {error}
+      </HelperText>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { marginBottom: spacing.lg },
-  label: { fontSize: 14, fontWeight: '700', marginBottom: spacing.sm, color: colors.text },
-  required: { color: colors.danger },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    fontSize: 16,
-    backgroundColor: colors.surface,
-    color: colors.text,
-  },
-  inputError: { borderColor: colors.danger },
-  error: { color: colors.danger, marginTop: spacing.xs, fontSize: 12 },
+  container: { marginBottom: spacing.sm },
+  input: { backgroundColor: colors.surface },
 });

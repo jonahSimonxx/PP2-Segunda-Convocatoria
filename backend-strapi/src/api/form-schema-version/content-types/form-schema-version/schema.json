@@ -1,0 +1,20 @@
+{
+  "kind": "collectionType",
+  "collectionName": "form_schema_versions",
+  "info": {
+    "singularName": "form-schema-version",
+    "pluralName": "form-schema-versions",
+    "displayName": "Form Schema Version",
+    "description": "Versiones del esquema del formulario de captura"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "source": { "type": "string", "default": "api" },
+    "isActive": { "type": "boolean", "default": false },
+    "rawPayload": { "type": "json" },
+    "notes": { "type": "text" }
+  }
+}

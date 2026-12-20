@@ -1,7 +1,8 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { Button, Dialog, Portal, Snackbar, Text } from 'react-native-paper';
 import { RootStackParamList } from '../types/navigation';
 import { PatientRecord } from '../types/models';
 import { deletePatientRecord, listPatientRecords } from '../db/patientRecords.repo';
@@ -21,6 +22,8 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Records'>;
 export default function RecordsScreen({ navigation }: Props) {
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<PatientRecord[]>([]);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [snackbar, setSnackbar] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -28,7 +31,7 @@ export default function RecordsScreen({ navigation }: Props) {
       setRecords(await listPatientRecords());
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Error desconocido';
-      Alert.alert('Error', msg);
+      setSnackbar(msg);
     } finally {
       setLoading(false);
     }
@@ -40,23 +43,18 @@ export default function RecordsScreen({ navigation }: Props) {
     }, [load]),
   );
 
-  const handleDelete = (id: string) => {
-    Alert.alert('Eliminar captura', '¿Seguro que deseas eliminar esta captura?', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Eliminar',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await deletePatientRecord(id);
-            await load();
-          } catch (e) {
-            const msg = e instanceof Error ? e.message : 'Error desconocido';
-            Alert.alert('Error al eliminar', msg);
-          }
-        },
-      },
-    ]);
+  const confirmDelete = async () => {
+    if (!pendingDeleteId) return;
+    const id = pendingDeleteId;
+    setPendingDeleteId(null);
+    try {
+      await deletePatientRecord(id);
+      await load();
+      setSnackbar('Captura eliminada.');
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Error desconocido';
+      setSnackbar(`Error al eliminar: ${msg}`);
+    }
   };
 
   const renderItem = ({ item }: { item: PatientRecord }) => {
@@ -76,10 +74,10 @@ export default function RecordsScreen({ navigation }: Props) {
 
     return (
       <Card>
-        <Text style={styles.patientName}>{patientName}</Text>
+        <Text variant="titleMedium" style={styles.patientName}>{patientName}</Text>
         <View style={styles.cardHeader}>
           <StatusBadge status={item.sync_status} />
-          <Text style={styles.date}>Captura: {formatIsoToDDMMYY(item.captured_at)}</Text>
+          <Text variant="bodySmall" style={styles.date}>Captura: {formatIsoToDDMMYY(item.captured_at)}</Text>
         </View>
 
         <View style={styles.dataBlock}>
@@ -104,12 +102,18 @@ export default function RecordsScreen({ navigation }: Props) {
           <View style={styles.actionWrapper}>
             <AppButton
               label="Editar"
+              icon="pencil-outline"
               onPress={() => navigation.navigate('Form', { recordId: item.id })}
               variant="secondary"
             />
           </View>
           <View style={styles.actionWrapper}>
-            <AppButton label="Eliminar" onPress={() => handleDelete(item.id)} variant="danger" />
+            <AppButton
+              label="Eliminar"
+              icon="trash-can-outline"
+              onPress={() => setPendingDeleteId(item.id)}
+              variant="danger"
+            />
           </View>
         </View>
       </Card>
@@ -121,8 +125,10 @@ export default function RecordsScreen({ navigation }: Props) {
   return (
     <Screen>
       <View style={styles.header}>
-        <Text style={styles.title}>Capturas guardadas</Text>
-        <Text style={styles.subtitle}>{records.length} registro(s) en el dispositivo</Text>
+        <Text variant="headlineSmall" style={styles.title}>Capturas guardadas</Text>
+        <Text variant="bodyMedium" style={styles.subtitle}>
+          {records.length} registro(s) en el dispositivo
+        </Text>
       </View>
 
       <FlatList
@@ -137,17 +143,34 @@ export default function RecordsScreen({ navigation }: Props) {
         }
         contentContainerStyle={{ paddingBottom: spacing.xxl }}
       />
+
+      <Portal>
+        <Dialog visible={Boolean(pendingDeleteId)} onDismiss={() => setPendingDeleteId(null)}>
+          <Dialog.Title>Eliminar captura</Dialog.Title>
+          <Dialog.Content>
+            <Text>¿Seguro que deseas eliminar esta captura?</Text>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setPendingDeleteId(null)}>Cancelar</Button>
+            <Button onPress={confirmDelete} textColor={colors.danger}>Eliminar</Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
+
+      <Snackbar visible={Boolean(snackbar)} onDismiss={() => setSnackbar(null)} duration={3000}>
+        {snackbar ?? ''}
+      </Snackbar>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   header: { marginBottom: spacing.lg },
-  title: { fontSize: 20, fontWeight: '800', color: colors.text },
-  subtitle: { fontSize: 13, color: colors.gray, marginTop: 4 },
-  patientName: { fontSize: 17, fontWeight: '800', color: colors.primaryDark, marginBottom: spacing.sm },
+  title: { color: colors.text, fontWeight: '800' },
+  subtitle: { color: colors.gray, marginTop: 4 },
+  patientName: { color: colors.primaryDark, marginBottom: spacing.sm, fontWeight: '800' },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
-  date: { fontSize: 12, color: colors.textMuted },
+  date: { color: colors.textMuted },
   dataBlock: {
     backgroundColor: colors.background,
     borderRadius: 10,

@@ -1,7 +1,8 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Chip, HelperText, Text } from 'react-native-paper';
 import { colors } from '../theme/colors';
-import { radius, spacing } from '../theme/spacing';
+import { spacing } from '../theme/spacing';
 
 interface Props {
   label: string;
@@ -20,54 +21,51 @@ export default function SelectField({
   onChange,
   error,
   required,
-  placeholder = 'Seleccionar',
 }: Props) {
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>
+      <Text variant="labelLarge" style={styles.label}>
         {label} {required ? <Text style={styles.required}>*</Text> : null}
       </Text>
       <View style={styles.options}>
         {options.map((option) => {
           const selected = value === option;
           return (
-            <Pressable
+            <Chip
               key={option}
+              selected={selected}
+              showSelectedCheck={false}
+              mode={selected ? 'flat' : 'outlined'}
+              onPress={() => onChange(option)}
               style={[
                 styles.option,
-                selected && styles.optionSelected,
+                selected ? styles.optionSelected : styles.optionUnselected,
                 error && !selected ? styles.optionError : null,
               ]}
-              onPress={() => onChange(option)}
+              textStyle={selected ? styles.optionTextSelected : styles.optionText}
+              selectedColor={colors.white}
             >
-              <Text style={[styles.optionText, selected && styles.optionTextSelected]}>{option}</Text>
-            </Pressable>
+              {option}
+            </Chip>
           );
         })}
       </View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <HelperText type="error" visible={Boolean(error)}>
+        {error}
+      </HelperText>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { marginBottom: spacing.lg },
-  label: { fontSize: 14, fontWeight: '700', marginBottom: spacing.sm, color: colors.text },
+  container: { marginBottom: spacing.sm },
+  label: { marginBottom: spacing.sm, color: colors.text, fontWeight: '700' },
   required: { color: colors.danger },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  option: {
-    minHeight: 40,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  optionSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  option: { marginBottom: spacing.xs },
+  optionSelected: { backgroundColor: colors.primary },
+  optionUnselected: { backgroundColor: colors.surface, borderColor: colors.border },
   optionError: { borderColor: colors.danger },
-  optionText: { fontSize: 15, color: colors.text },
+  optionText: { color: colors.text },
   optionTextSelected: { color: colors.white, fontWeight: '700' },
-  error: { color: colors.danger, marginTop: spacing.xs, fontSize: 12 },
 });

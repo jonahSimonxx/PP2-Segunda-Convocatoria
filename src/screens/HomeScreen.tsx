@@ -1,7 +1,9 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { Snackbar, Text } from 'react-native-paper';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { RootStackParamList } from '../types/navigation';
 import { getActiveFormFields } from '../db/formFields.repo';
 import {
@@ -26,6 +28,7 @@ export default function HomeScreen({ navigation }: Props) {
   const [fieldCount, setFieldCount] = useState(0);
   const [recordCount, setRecordCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
+  const [snackbar, setSnackbar] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -40,7 +43,7 @@ export default function HomeScreen({ navigation }: Props) {
       setPendingCount(pending.length);
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Error desconocido';
-      Alert.alert('Error', msg);
+      setSnackbar(msg);
     } finally {
       setLoading(false);
     }
@@ -57,7 +60,7 @@ export default function HomeScreen({ navigation }: Props) {
       setBusy('records');
       const pending = await getPendingPatientRecords();
       if (pending.length === 0) {
-        Alert.alert('Sin pendientes', 'No hay capturas pendientes de sincronizar.');
+        setSnackbar('No hay capturas pendientes de sincronizar.');
         return;
       }
       const result = await pushPatientRecords(pending);
@@ -68,16 +71,13 @@ export default function HomeScreen({ navigation }: Props) {
       await refresh();
 
       if (result.failed && result.failed.length > 0) {
-        Alert.alert(
-          'Sincronización parcial',
-          `${result.syncedIds.length} sincronizada(s), ${result.failed.length} con error.`,
-        );
+        setSnackbar(`${result.syncedIds.length} sincronizada(s), ${result.failed.length} con error.`);
       } else {
-        Alert.alert('Capturas sincronizadas', `${result.syncedIds.length} captura(s) marcada(s) como sincronizadas.`);
+        setSnackbar(`${result.syncedIds.length} captura(s) sincronizada(s).`);
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Error desconocido';
-      Alert.alert('Error al sincronizar capturas', msg);
+      setSnackbar(`Error al sincronizar: ${msg}`);
     } finally {
       setBusy(null);
     }
@@ -85,80 +85,183 @@ export default function HomeScreen({ navigation }: Props) {
 
   return (
     <Screen scroll>
-      <View style={styles.header}>
-        <View style={styles.logoMark}>
-          <Text style={styles.logoText}>AICA</Text>
+      <View style={styles.hero}>
+        <View style={styles.heroTop}>
+          <View style={styles.logoMark}>
+            <Text style={styles.logoText}>AICA+</Text>
+          </View>
+          <View style={styles.heroBadge}>
+            <Text style={styles.heroBadgeText}>Salud digital</Text>
+          </View>
         </View>
-        <View style={styles.headerText}>
-          <Text style={styles.title}>Captura de pacientes</Text>
-          <Text style={styles.subtitle}>PP2 Segunda Convocatoria</Text>
-        </View>
+        <Text variant="headlineMedium" style={styles.title}>Captura de pacientes</Text>
+        <Text variant="bodyMedium" style={styles.subtitle}>
+          Registra consultas, guarda localmente y sincroniza cuando haya conexión.
+        </Text>
       </View>
 
-      <Card>
-        <Text style={styles.cardTitle}>Estado local</Text>
+      <Card style={styles.statsCard}>
+        <View style={styles.sectionHeader}>
+          <Text variant="titleMedium" style={styles.cardTitle}>Estado local</Text>
+          <Text style={styles.sectionHint}>Dispositivo</Text>
+        </View>
         {loading ? (
           <LoadingState message="Leyendo datos locales..." />
         ) : (
           <View style={styles.stats}>
-            <Stat label="Campos activos" value={fieldCount} />
-            <Stat label="Capturas" value={recordCount} />
-            <Stat label="Pendientes" value={pendingCount} highlight={pendingCount > 0} />
+            <Stat icon="form-select" label="Campos" value={fieldCount} tint={colors.primary} />
+            <Stat icon="folder-account-outline" label="Capturas" value={recordCount} tint={colors.primaryDark} />
+            <Stat
+              icon="cloud-upload-outline"
+              label="Pendientes"
+              value={pendingCount}
+              tint={pendingCount > 0 ? colors.status.pending.text : '#1F7A4D'}
+              highlight={pendingCount > 0}
+            />
           </View>
         )}
       </Card>
 
+      <Text style={styles.actionsTitle}>Acciones</Text>
       <AppButton
         label="Nueva captura"
+        icon="plus-circle-outline"
         onPress={() => navigation.navigate('Form')}
         disabled={busy !== null || fieldCount === 0}
         variant="primary"
       />
       <AppButton
         label="Ver capturas"
+        icon="clipboard-text-outline"
         onPress={() => navigation.navigate('Records')}
         disabled={busy !== null}
         variant="secondary"
       />
       <AppButton
         label="Sincronizar capturas"
+        icon="cloud-sync-outline"
         onPress={handleSyncRecords}
         loading={busy === 'records'}
         disabled={busy !== null}
         variant="ghost"
       />
+
+      <Snackbar
+        visible={Boolean(snackbar)}
+        onDismiss={() => setSnackbar(null)}
+        duration={3500}
+      >
+        {snackbar ?? ''}
+      </Snackbar>
     </Screen>
   );
 }
 
-function Stat({ label, value, highlight }: { label: string; value: number; highlight?: boolean }) {
+function Stat({
+  icon,
+  label,
+  value,
+  tint,
+  highlight,
+}: {
+  icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+  label: string;
+  value: number;
+  tint: string;
+  highlight?: boolean;
+}) {
   return (
-    <View style={styles.stat}>
-      <Text style={[styles.statValue, highlight && styles.statValueHighlight]}>{value}</Text>
+    <View style={[styles.stat, highlight && styles.statHighlight]}>
+      <View style={[styles.statIconWrap, { backgroundColor: `${tint}18` }]}>
+        <MaterialCommunityIcons name={icon} size={20} color={tint} />
+      </View>
+      <Text style={[styles.statValue, { color: tint }]}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.xl },
+  hero: {
+    backgroundColor: colors.primaryDark,
+    borderRadius: 24,
+    padding: spacing.xl,
+    marginBottom: spacing.lg,
+    overflow: 'hidden',
+  },
+  heroTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.lg,
+  },
   logoMark: {
-    width: 54,
-    height: 54,
-    borderRadius: 14,
-    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
+  },
+  logoText: { color: colors.white, fontWeight: '900', fontSize: 16, letterSpacing: 0.5 },
+  heroBadge: {
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  heroBadgeText: { color: '#D7EEF5', fontSize: 12, fontWeight: '700' },
+  title: { color: colors.white, fontWeight: '800', marginBottom: spacing.xs },
+  subtitle: { color: '#D7EEF5', lineHeight: 22 },
+  statsCard: { paddingVertical: spacing.sm },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.md,
+  },
+  cardTitle: { color: colors.text, fontWeight: '800' },
+  sectionHint: {
+    color: colors.textMuted,
+    fontSize: 12,
+    fontWeight: '600',
+    backgroundColor: colors.background,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  stats: { flexDirection: 'row', gap: spacing.sm },
+  stat: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xs,
+    borderRadius: 16,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
+  },
+  statHighlight: {
+    backgroundColor: '#FFF9E8',
+    borderColor: '#F1D48A',
+  },
+  statIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: spacing.md,
+    marginBottom: spacing.sm,
   },
-  logoText: { color: colors.white, fontWeight: '800', fontSize: 16 },
-  headerText: { flex: 1 },
-  title: { fontSize: 22, fontWeight: '800', color: colors.text },
-  subtitle: { fontSize: 13, color: colors.gray, marginTop: 2 },
-  cardTitle: { fontSize: 16, fontWeight: '700', color: colors.text, marginBottom: spacing.md },
-  stats: { flexDirection: 'row', justifyContent: 'space-between' },
-  stat: { flex: 1, alignItems: 'center' },
-  statValue: { fontSize: 24, fontWeight: '800', color: colors.primaryDark },
-  statValueHighlight: { color: colors.status.pending.text },
-  statLabel: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
+  statValue: { fontSize: 24, fontWeight: '800' },
+  statLabel: { fontSize: 12, color: colors.textMuted, marginTop: 4, fontWeight: '600' },
+  actionsTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+    marginBottom: spacing.md,
+    marginLeft: spacing.xs,
+  },
 });

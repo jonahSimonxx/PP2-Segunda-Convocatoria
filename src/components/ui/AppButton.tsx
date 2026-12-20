@@ -1,7 +1,8 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, ViewStyle } from 'react-native';
+import { StyleSheet, ViewStyle } from 'react-native';
+import { Button } from 'react-native-paper';
 import { colors } from '../../theme/colors';
-import { radius, spacing } from '../../theme/spacing';
+import { spacing } from '../../theme/spacing';
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
@@ -12,52 +13,50 @@ interface Props {
   loading?: boolean;
   variant?: Variant;
   style?: ViewStyle;
+  icon?: string;
 }
 
-export default function AppButton({ label, onPress, disabled, loading, variant = 'primary', style }: Props) {
-  const isDisabled = disabled || loading;
+const variantConfig: Record<Variant, { mode: 'contained' | 'outlined' | 'text'; buttonColor?: string; textColor?: string }> = {
+  primary: { mode: 'contained', buttonColor: colors.primary, textColor: colors.white },
+  secondary: { mode: 'outlined', textColor: colors.primaryDark },
+  danger: { mode: 'contained', buttonColor: colors.danger, textColor: colors.white },
+  ghost: { mode: 'text', textColor: colors.primaryDark },
+};
+
+export default function AppButton({ label, onPress, disabled, loading, variant = 'primary', style, icon }: Props) {
+  const config = variantConfig[variant];
+
   return (
-    <Pressable
+    <Button
+      mode={config.mode}
       onPress={onPress}
-      disabled={isDisabled}
-      style={({ pressed }) => [
-        styles.base,
-        styles[variant],
-        pressed && !isDisabled && styles.pressed,
-        isDisabled && styles.disabled,
-        style,
-      ]}
+      disabled={disabled || loading}
+      loading={loading}
+      icon={icon}
+      buttonColor={config.buttonColor}
+      textColor={config.textColor}
+      style={[styles.button, variant === 'secondary' ? styles.secondary : null, style]}
+      contentStyle={styles.content}
+      labelStyle={styles.label}
     >
-      {loading ? (
-        <ActivityIndicator color={variant === 'secondary' || variant === 'ghost' ? colors.primary : colors.white} />
-      ) : (
-        <Text style={[styles.text, styles[`${variant}Text` as const]]}>{label}</Text>
-      )}
-    </Pressable>
+      {label}
+    </Button>
   );
 }
 
 const styles = StyleSheet.create({
-  base: {
-    minHeight: 48,
-    borderRadius: radius.md,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
+  button: {
     marginBottom: spacing.md,
-    borderWidth: 1,
-    borderColor: 'transparent',
+    borderRadius: 12,
   },
-  pressed: { opacity: 0.9 },
-  disabled: { opacity: 0.55 },
-  primary: { backgroundColor: colors.primary },
-  secondary: { backgroundColor: colors.white, borderColor: colors.primaryLight },
-  danger: { backgroundColor: colors.danger },
-  ghost: { backgroundColor: 'transparent', borderColor: 'transparent' },
-  text: { fontSize: 15, fontWeight: '700' },
-  primaryText: { color: colors.white },
-  secondaryText: { color: colors.primaryDark },
-  dangerText: { color: colors.white },
-  ghostText: { color: colors.primaryDark },
+  secondary: {
+    borderColor: colors.primaryLight,
+  },
+  content: {
+    minHeight: 48,
+  },
+  label: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
 });

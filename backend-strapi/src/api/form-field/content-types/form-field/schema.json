@@ -1,0 +1,24 @@
+{
+  "kind": "collectionType",
+  "collectionName": "form_fields",
+  "info": {
+    "singularName": "form-field",
+    "pluralName": "form-fields",
+    "displayName": "Form Field",
+    "description": "Campos del formulario de captura"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "name": { "type": "string", "required": true },
+    "type": { "type": "string", "required": true },
+    "label": { "type": "string" },
+    "required": { "type": "boolean", "default": false },
+    "sortOrder": { "type": "integer", "default": 0 },
+    "isActive": { "type": "boolean", "default": true },
+    "validation": { "type": "json" },
+    "extra": { "type": "json" }
+  }
+}

@@ -1,7 +1,7 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet } from 'react-native';
+import { Chip } from 'react-native-paper';
 import { colors } from '../../theme/colors';
-import { spacing } from '../../theme/spacing';
 import { SyncStatus } from '../../types/models';
 
 const labels: Record<SyncStatus, string> = {
@@ -10,21 +10,30 @@ const labels: Record<SyncStatus, string> = {
   error: 'Error',
 };
 
+const icons: Record<SyncStatus, string> = {
+  pending: 'clock-outline',
+  synced: 'check-circle-outline',
+  error: 'alert-circle-outline',
+};
+
 export default function StatusBadge({ status }: { status: SyncStatus }) {
   const palette = colors.status[status];
   return (
-    <View style={[styles.badge, { backgroundColor: palette.bg, borderColor: palette.border }]}>
-      <Text style={[styles.text, { color: palette.text }]}>{labels[status]}</Text>
-    </View>
+    <Chip
+      compact
+      icon={icons[status]}
+      style={[styles.badge, { backgroundColor: palette.bg, borderColor: palette.border }]}
+      textStyle={[styles.text, { color: palette.text }]}
+      selectedColor={palette.text}
+    >
+      {labels[status]}
+    </Chip>
   );
 }
 
 const styles = StyleSheet.create({
   badge: {
     alignSelf: 'flex-start',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: 999,
     borderWidth: 1,
   },
   text: { fontSize: 12, fontWeight: '700' },

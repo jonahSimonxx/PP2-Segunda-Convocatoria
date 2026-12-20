@@ -37,6 +37,23 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
+# Strapi
+.tmp/
+.cache/
+.strapi/
+.strapi-updater.json
+backend-strapi/build/
+backend-strapi/.strapi/
+backend-strapi/.expo/
+backend/build/
+
+# herramientas locales y material no incluido en el entregable
+.agents/
+.opencode/
+/docs/
+/tests/
+/entrega-devops/
+
 # generated native folders
 /ios
 /android

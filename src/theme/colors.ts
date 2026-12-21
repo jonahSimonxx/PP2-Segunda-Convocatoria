@@ -1,5 +1,5 @@
 export const colors = {
-  // AICA palette
+  // CIM palette
   primary: '#107D9A',
   primaryDark: '#007E9D',
   primaryMid: '#2887A1',

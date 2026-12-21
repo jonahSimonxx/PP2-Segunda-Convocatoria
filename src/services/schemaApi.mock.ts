@@ -1,26 +1,26 @@
 import { ApiFormField } from '../types/models';
 
-// Mock de la API del tutor. Reemplazar por fetch real cuando la API esté disponible.
+// Mock local del esquema del CRD. La app usa la API cuando está disponible.
 export async function fetchFormSchemaMock(): Promise<ApiFormField[]> {
   return [
-    { name: 'nombre_completo', type: 'string', label: 'Nombre completo', required: true },
-    { name: 'carnet_identidad', type: 'string', label: 'Carnet de identidad', required: true },
-    { name: 'fecha_nacimiento', type: 'date', label: 'Fecha de Nacimiento (DD-MM-AA)', format: 'DD-MM-AA' },
-    { name: 'edad', type: 'calculated', label: 'Edad', sourceField: 'fecha_nacimiento' },
-    { name: 'sexo', type: 'select', label: 'Sexo', options: ['M', 'F'] },
-    { name: 'telefono', type: 'string', label: 'Teléfono' },
-    { name: 'direccion', type: 'string', label: 'Dirección' },
-    { name: 'estatura_cm', type: 'number', label: 'Estatura (cm)' },
-    { name: 'peso_kg', type: 'number', label: 'Peso (kg)' },
-    { name: 'grupo_sanguineo', type: 'select', label: 'Grupo sanguíneo', options: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] },
-    { name: 'medico_familia', type: 'string', label: 'Médico de la familia' },
-    { name: 'consultorio', type: 'string', label: 'Consultorio / CMF' },
-    { name: 'enfermedades', type: 'string', label: 'Enfermedades crónicas' },
-    { name: 'tratamiento_activo', type: 'string', label: 'Tratamiento activo' },
-    { name: 'alergias', type: 'string', label: 'Alergias' },
-    { name: 'antecedentes', type: 'string', label: 'Antecedentes patológicos' },
-    { name: 'motivo_consulta', type: 'string', label: 'Motivo de consulta' },
-    { name: 'observaciones', type: 'string', label: 'Observaciones' },
-    { name: 'fecha_consulta', type: 'date', label: 'Fecha de Consulta (DD-MM-AA)', format: 'DD-MM-AA' },
+    { name: 'codigo_inclusion', type: 'string', label: 'Código de inclusión', required: true, section: 'Identificación' },
+    { name: 'iniciales', type: 'string', label: 'Iniciales del paciente', required: true, section: 'Identificación' },
+    { name: 'sitio', type: 'select', label: 'Institución / sitio clínico', required: true, options: ['HSA', 'INACV', 'HFP', 'IPK', 'CARDIO', 'MEDTROP'], section: 'Identificación' },
+    { name: 'fecha_inclusion', type: 'date', label: 'Fecha de inclusión (DD-MM-AA)', format: 'DD-MM-AA', required: true, section: 'Identificación' },
+    { name: 'edad', type: 'number', label: 'Edad (años)', required: true, section: 'Datos demográficos', min: 0, max: 120 },
+    { name: 'sexo', type: 'select', label: 'Sexo', required: true, options: ['M', 'F'], section: 'Datos demográficos' },
+    { name: 'color_piel', type: 'select', label: 'Color de la piel', required: true, options: ['Mestiza', 'Blanca', 'Negra'], section: 'Datos demográficos' },
+    { name: 'peso_kg', type: 'number', label: 'Peso (kg)', section: 'Datos demográficos', min: 20, max: 300 },
+    { name: 'estatura_cm', type: 'number', label: 'Estatura (cm)', section: 'Datos demográficos', min: 80, max: 250 },
+    { name: 'app', type: 'string', label: 'Antecedentes patológicos personales', section: 'Antecedentes y diagnóstico' },
+    { name: 'diagnostico', type: 'string', label: 'Diagnóstico', required: true, section: 'Antecedentes y diagnóstico' },
+    { name: 'tratamiento_concomitante', type: 'string', label: 'Tratamiento concomitante', section: 'Antecedentes y diagnóstico' },
+    { name: 'consentimiento_firmado', type: 'select', label: 'Consentimiento informado firmado', options: ['Sí', 'No'], section: 'Antecedentes y diagnóstico' },
+    { name: 'nombre', type: 'string', label: 'Nombre y apellidos', section: 'Datos de identidad (preliminar)' },
+    { name: 'documento', type: 'string', label: 'Carnet de identidad', section: 'Datos de identidad (preliminar)' },
+    { name: 'telefono', type: 'string', label: 'Teléfono', section: 'Datos de identidad (preliminar)' },
+    { name: 'direccion', type: 'string', label: 'Dirección', section: 'Datos de identidad (preliminar)' },
+    { name: 'estado_crd', type: 'select', label: 'Estado del CRD', options: ['Borrador', 'Firmado', 'Anulado'], section: 'Estado del CRD' },
+    { name: 'firmado_por', type: 'string', label: 'Firmado por', section: 'Estado del CRD' },
   ];
 }

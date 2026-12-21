@@ -3,9 +3,11 @@ import { FlatList, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Button, Dialog, Portal, Snackbar, Text } from 'react-native-paper';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { RootStackParamList } from '../types/navigation';
-import { PatientRecord } from '../types/models';
+import { ChildKind, PatientData, PatientRecord } from '../types/models';
 import { deletePatientRecord, listPatientRecords } from '../db/patientRecords.repo';
+import { listCrdChildren } from '../db/crdChildren.repo';
 import { formatIsoToDDMMYY, normalizeToDDMMYY } from '../utils/dateFormat';
 import { DATE_FIELD_NAMES, getDisplayLabel } from '../utils/fieldLabels';
 import Screen from '../components/ui/Screen';
@@ -19,16 +21,68 @@ import { spacing } from '../theme/spacing';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Records'>;
 
+function displayValue(key: string, raw: string): string {
+  if (DATE_FIELD_NAMES.includes(key)) return normalizeToDDMMYY(raw);
+  if (key === 'via_administracion') {
+    if (raw === 'SC') return 'Subcutánea';
+    if (raw === 'IV') return 'Intravenosa';
+  }
+  return raw;
+}
+
+const SUMMARY_KEYS = [
+  'codigo_inclusion',
+  'iniciales',
+  'sitio',
+  'fecha_inclusion',
+  'edad',
+  'sexo',
+  'color_piel',
+  'peso_kg',
+  'estatura_cm',
+  'app',
+  'diagnostico',
+  'tratamiento_concomitante',
+  'consentimiento_firmado',
+  'nombre',
+  'documento',
+  'telefono',
+  'direccion',
+  'estado_crd',
+  'firmado_por',
+  'firmado_en',
+];
+
+const CHILD_LABELS: Array<{ kind: ChildKind; label: string; icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'] }> = [
+  { kind: 'dose', label: 'Dosis', icon: 'needle' },
+  { kind: 'visit', label: 'Visitas', icon: 'calendar-check' },
+  { kind: 'adverse-event', label: 'Eventos adversos', icon: 'alert-circle-outline' },
+];
+
 export default function RecordsScreen({ navigation }: Props) {
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<PatientRecord[]>([]);
+  const [childCounts, setChildCounts] = useState<Record<string, number>>({});
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [snackbar, setSnackbar] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      setRecords(await listPatientRecords());
+      const list = await listPatientRecords();
+      setRecords(list);
+      const counts: Record<string, number> = {};
+      for (const record of list) {
+        const [doses, visits, events] = await Promise.all([
+          listCrdChildren(record.id, 'dose'),
+          listCrdChildren(record.id, 'visit'),
+          listCrdChildren(record.id, 'adverse-event'),
+        ]);
+        counts[`${record.id}:dose`] = doses.length;
+        counts[`${record.id}:visit`] = visits.length;
+        counts[`${record.id}:adverse-event`] = events.length;
+      }
+      setChildCounts(counts);
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Error desconocido';
       setSnackbar(msg);
@@ -50,7 +104,7 @@ export default function RecordsScreen({ navigation }: Props) {
     try {
       await deletePatientRecord(id);
       await load();
-      setSnackbar('Captura eliminada.');
+      setSnackbar('CRD eliminado.');
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Error desconocido';
       setSnackbar(`Error al eliminar: ${msg}`);
@@ -58,37 +112,33 @@ export default function RecordsScreen({ navigation }: Props) {
   };
 
   const renderItem = ({ item }: { item: PatientRecord }) => {
-    let data: Record<string, unknown> = {};
+    let data: PatientData = {};
     try {
-      data = JSON.parse(item.data);
+      data = JSON.parse(item.data) as PatientData;
     } catch {
       data = {};
     }
 
-    const nameValue = data.nombre_completo;
-    const patientName = typeof nameValue === 'string' && nameValue.trim()
-      ? nameValue.trim()
-      : 'Captura de paciente';
-
-    const rows = Object.entries(data).filter(([key]) => key !== 'nombre_completo');
+    const code = typeof data.codigo_inclusion === 'string' && data.codigo_inclusion.trim()
+      ? data.codigo_inclusion.trim()
+      : 'CRD sin código';
 
     return (
       <Card>
-        <Text variant="titleMedium" style={styles.patientName}>{patientName}</Text>
+        <Text variant="titleMedium" style={styles.patientName}>{code}</Text>
         <View style={styles.cardHeader}>
           <StatusBadge status={item.sync_status} />
           <Text variant="bodySmall" style={styles.date}>Captura: {formatIsoToDDMMYY(item.captured_at)}</Text>
         </View>
+        {item.sync_status === 'error' && item.sync_error ? (
+          <Text variant="bodySmall" style={styles.errorText}>Error: {item.sync_error}</Text>
+        ) : null}
 
         <View style={styles.dataBlock}>
-          {rows.map(([key, value]) => {
-            const raw = value === null || value === undefined || value === ''
-              ? '-'
-              : String(value);
-            const display = DATE_FIELD_NAMES.includes(key)
-              ? normalizeToDDMMYY(raw)
-              : raw;
-
+          {SUMMARY_KEYS.map((key) => {
+            const value = data[key];
+            const raw = value === null || value === undefined || value === '' ? '-' : String(value);
+            const display = displayValue(key, raw);
             return (
               <View key={key} style={styles.dataRow}>
                 <Text style={styles.fieldName}>{getDisplayLabel(key)}: </Text>
@@ -96,6 +146,17 @@ export default function RecordsScreen({ navigation }: Props) {
               </View>
             );
           })}
+        </View>
+
+        <View style={styles.counts}>
+          {CHILD_LABELS.map(({ kind, label, icon }) => (
+            <View key={kind} style={styles.countItem}>
+              <MaterialCommunityIcons name={icon} size={16} color={colors.primaryDark} />
+              <Text variant="bodySmall" style={styles.countText}>
+                {label}: {childCounts[`${item.id}:${kind}`] ?? 0}
+              </Text>
+            </View>
+          ))}
         </View>
 
         <View style={styles.actions}>
@@ -120,14 +181,14 @@ export default function RecordsScreen({ navigation }: Props) {
     );
   };
 
-  if (loading) return <LoadingState message="Cargando capturas..." />;
+  if (loading) return <LoadingState message="Cargando CRDs..." />;
 
   return (
     <Screen>
       <View style={styles.header}>
-        <Text variant="headlineSmall" style={styles.title}>Capturas guardadas</Text>
+        <Text variant="headlineSmall" style={styles.title}>Cuadernos guardados</Text>
         <Text variant="bodyMedium" style={styles.subtitle}>
-          {records.length} registro(s) en el dispositivo
+          {records.length} CRD(s) en el dispositivo
         </Text>
       </View>
 
@@ -137,18 +198,18 @@ export default function RecordsScreen({ navigation }: Props) {
         renderItem={renderItem}
         ListEmptyComponent={
           <View>
-            <EmptyState title="No hay capturas" message="Crea una captura para verla en este listado." />
-            <AppButton label="Nueva captura" onPress={() => navigation.navigate('Form')} variant="primary" />
+            <EmptyState title="No hay CRDs" message="Crea un cuaderno para verlo en este listado." />
+            <AppButton label="Nuevo CRD" onPress={() => navigation.navigate('Form')} variant="primary" />
           </View>
         }
         contentContainerStyle={{ paddingBottom: spacing.xxl }}
       />
 
       <Portal>
-        <Dialog visible={Boolean(pendingDeleteId)} onDismiss={() => setPendingDeleteId(null)}>
-          <Dialog.Title>Eliminar captura</Dialog.Title>
+        <Dialog visible={Boolean(pendingDeleteId)} onDismiss={() => setPendingDeleteId(null)} style={styles.dialog}>
+          <Dialog.Title>Eliminar CRD</Dialog.Title>
           <Dialog.Content>
-            <Text>¿Seguro que deseas eliminar esta captura?</Text>
+            <Text>¿Seguro que deseas eliminar este cuaderno y sus registros?</Text>
           </Dialog.Content>
           <Dialog.Actions>
             <Button onPress={() => setPendingDeleteId(null)}>Cancelar</Button>
@@ -166,20 +227,25 @@ export default function RecordsScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   header: { marginBottom: spacing.lg },
+  dialog: { borderRadius: 4 },
   title: { color: colors.text, fontWeight: '800' },
   subtitle: { color: colors.gray, marginTop: 4 },
   patientName: { color: colors.primaryDark, marginBottom: spacing.sm, fontWeight: '800' },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
   date: { color: colors.textMuted },
+  errorText: { color: colors.danger, marginBottom: spacing.sm },
   dataBlock: {
     backgroundColor: colors.background,
     borderRadius: 10,
     padding: spacing.md,
-    marginBottom: spacing.md,
+    marginBottom: spacing.sm,
   },
   dataRow: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 4 },
   fieldName: { fontWeight: '700', color: colors.text },
   fieldValue: { color: colors.gray },
+  counts: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, marginBottom: spacing.md },
+  countItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  countText: { color: colors.primaryDark },
   actions: { flexDirection: 'row', gap: spacing.md },
   actionWrapper: { flex: 1 },
 });

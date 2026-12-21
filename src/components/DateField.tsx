@@ -125,7 +125,7 @@ export default function DateField({
       <Portal>
         <Modal visible={visible} onDismiss={() => setVisible(false)} contentContainerStyle={styles.modal}>
           <Text variant="titleMedium" style={styles.title}>{label}</Text>
-          <Text variant="bodySmall" style={styles.subtitle}>Seleccioná día, mes y año</Text>
+          <Text variant="bodySmall" style={styles.subtitle}>Selecciona el día, mes y año</Text>
 
           <View style={styles.columns}>
             <Column

@@ -12,7 +12,12 @@ import {
   markRecordsSynced,
   markRecordsSyncError,
 } from '../db/patientRecords.repo';
-import { pushPatientRecords } from '../services/syncApi';
+import {
+  getPendingCrdChildren,
+  markChildrenSynced,
+  markChildrenSyncError,
+} from '../db/crdChildren.repo';
+import { pushCrdRecords } from '../services/syncApi';
 import Screen from '../components/ui/Screen';
 import Card from '../components/ui/Card';
 import AppButton from '../components/ui/AppButton';
@@ -33,14 +38,15 @@ export default function HomeScreen({ navigation }: Props) {
   const refresh = useCallback(async () => {
     try {
       setLoading(true);
-      const [fields, records, pending] = await Promise.all([
+      const [fields, records, pending, pendingChildren] = await Promise.all([
         getActiveFormFields(),
         listPatientRecords(),
         getPendingPatientRecords(),
+        getPendingCrdChildren(),
       ]);
       setFieldCount(fields.length);
       setRecordCount(records.length);
-      setPendingCount(pending.length);
+      setPendingCount(pending.length + pendingChildren.length);
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Error desconocido';
       setSnackbar(msg);
@@ -58,22 +64,43 @@ export default function HomeScreen({ navigation }: Props) {
   const handleSyncRecords = async () => {
     try {
       setBusy('records');
-      const pending = await getPendingPatientRecords();
-      if (pending.length === 0) {
-        setSnackbar('No hay capturas pendientes de sincronizar.');
+      const [pending, pendingChildren] = await Promise.all([
+        getPendingPatientRecords(),
+        getPendingCrdChildren(),
+      ]);
+      if (pending.length === 0 && pendingChildren.length === 0) {
+        setSnackbar('No hay datos pendientes de sincronizar.');
         return;
       }
-      const result = await pushPatientRecords(pending);
-      await markRecordsSynced(result.syncedIds);
-      if (result.failed && result.failed.length > 0) {
-        await markRecordsSyncError(result.failed);
+
+      const result = await pushCrdRecords(pending, pendingChildren);
+      const failed = result.failed ?? [];
+      const failedRecords = failed.filter((item) => item.kind === 'records');
+      const failedChildren = failed.filter((item) => item.kind !== 'records');
+
+      await markRecordsSynced(result.synced.records ?? []);
+      await markChildrenSynced([
+        ...(result.synced.doses ?? []),
+        ...(result.synced.visits ?? []),
+        ...(result.synced.adverseEvents ?? []),
+      ]);
+      if (failedRecords.length > 0) {
+        await markRecordsSyncError(failedRecords);
+      }
+      if (failedChildren.length > 0) {
+        await markChildrenSyncError(failedChildren);
       }
       await refresh();
 
-      if (result.failed && result.failed.length > 0) {
-        setSnackbar(`${result.syncedIds.length} sincronizada(s), ${result.failed.length} con error.`);
+      const syncedCount =
+        (result.synced.records?.length ?? 0) +
+        (result.synced.doses?.length ?? 0) +
+        (result.synced.visits?.length ?? 0) +
+        (result.synced.adverseEvents?.length ?? 0);
+      if (failed.length > 0) {
+        setSnackbar(`${syncedCount} sincronizado(s), ${failed.length} con error.`);
       } else {
-        setSnackbar(`${result.syncedIds.length} captura(s) sincronizada(s).`);
+        setSnackbar(`${syncedCount} registro(s) sincronizado(s).`);
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Error desconocido';
@@ -88,15 +115,15 @@ export default function HomeScreen({ navigation }: Props) {
       <View style={styles.hero}>
         <View style={styles.heroTop}>
           <View style={styles.logoMark}>
-            <Text style={styles.logoText}>AICA+</Text>
+            <Text style={styles.logoText}>CIM+</Text>
           </View>
           <View style={styles.heroBadge}>
             <Text style={styles.heroBadgeText}>Salud digital</Text>
           </View>
         </View>
-        <Text variant="headlineMedium" style={styles.title}>Captura de pacientes</Text>
+        <Text variant="headlineMedium" style={styles.title}>Cuaderno de Recogida de Datos</Text>
         <Text variant="bodyMedium" style={styles.subtitle}>
-          Registra consultas, guarda localmente y sincroniza cuando haya conexión.
+          Registra CRDs, dosis, visitas y eventos adversos; guarda localmente y sincroniza cuando haya conexión.
         </Text>
       </View>
 
@@ -110,7 +137,7 @@ export default function HomeScreen({ navigation }: Props) {
         ) : (
           <View style={styles.stats}>
             <Stat icon="form-select" label="Campos" value={fieldCount} tint={colors.primary} />
-            <Stat icon="folder-account-outline" label="Capturas" value={recordCount} tint={colors.primaryDark} />
+            <Stat icon="folder-account-outline" label="CRDs" value={recordCount} tint={colors.primaryDark} />
             <Stat
               icon="cloud-upload-outline"
               label="Pendientes"
@@ -124,21 +151,21 @@ export default function HomeScreen({ navigation }: Props) {
 
       <Text style={styles.actionsTitle}>Acciones</Text>
       <AppButton
-        label="Nueva captura"
+        label="Nuevo CRD"
         icon="plus-circle-outline"
         onPress={() => navigation.navigate('Form')}
         disabled={busy !== null || fieldCount === 0}
         variant="primary"
       />
       <AppButton
-        label="Ver capturas"
+        label="Ver CRDs"
         icon="clipboard-text-outline"
         onPress={() => navigation.navigate('Records')}
         disabled={busy !== null}
         variant="secondary"
       />
       <AppButton
-        label="Sincronizar capturas"
+        label="Sincronizar"
         icon="cloud-sync-outline"
         onPress={handleSyncRecords}
         loading={busy === 'records'}

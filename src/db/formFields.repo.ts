@@ -1,5 +1,5 @@
 import { getDb } from './database';
-import { ApiFormField, FormField } from '../types/models';
+import { ApiFormField, FormField, parseFieldMeta } from '../types/models';
 import { fetchFormSchema } from '../services/schemaApi';
 
 export async function getActiveFormFields(): Promise<FormField[]> {
@@ -50,10 +50,14 @@ async function saveFormSchema(
           field.label ?? field.name,
           field.required ? 1 : 0,
           i + 1,
-          JSON.stringify(field.format ? { format: field.format } : {}),
           JSON.stringify({
+            ...(field.format ? { format: field.format } : {}),
+            ...(typeof field.min === 'number' ? { min: field.min } : {}),
+            ...(typeof field.max === 'number' ? { max: field.max } : {}),
+          }),
+          JSON.stringify({
+            section: field.section,
             ...(field.options ? { options: field.options } : {}),
-            ...(field.sourceField ? { sourceField: field.sourceField } : {}),
           }),
         ],
       );
@@ -91,10 +95,13 @@ export async function ensureCurrentFormSchema(): Promise<void> {
     apiFields.every((apiField) => {
       const stored = currentFields.find((field) => field.name === apiField.name);
       if (!stored) return false;
+      const meta = parseFieldMeta(stored);
       return (
         stored.type === apiField.type &&
         (stored.label ?? '') === (apiField.label ?? '') &&
-        Boolean(stored.required) === Boolean(apiField.required)
+        Boolean(stored.required) === Boolean(apiField.required) &&
+        meta.section === apiField.section &&
+        JSON.stringify(meta.options) === JSON.stringify(apiField.options ?? [])
       );
     });
 

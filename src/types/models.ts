@@ -1,6 +1,8 @@
-export type FieldType = 'string' | 'number' | 'date' | 'select' | 'calculated';
+export type FieldType = 'string' | 'number' | 'date' | 'select';
 
 export type SyncStatus = 'pending' | 'synced' | 'error';
+
+export type ChildKind = 'dose' | 'visit' | 'adverse-event';
 
 export interface ApiFormField {
   name: string;
@@ -9,7 +11,20 @@ export interface ApiFormField {
   required?: boolean;
   options?: string[];
   format?: string;
-  sourceField?: string;
+  section: string;
+  min?: number;
+  max?: number;
+}
+
+export interface StudySite {
+  code: string;
+  name: string;
+}
+
+export interface ActiveStudy {
+  code: string;
+  name: string;
+  sites: StudySite[];
 }
 
 export interface FormSchemaVersion {
@@ -34,6 +49,7 @@ export interface FormField {
   extra: string;
 }
 
+/** Un CRD por paciente. Los datos son los campos del cuaderno principal. */
 export interface PatientRecord {
   id: string;
   schema_version_id: number | null;
@@ -46,4 +62,45 @@ export interface PatientRecord {
   updated_at: string;
 }
 
+/** Dosis, visitas o eventos adversos: varios por CRD. */
+export interface CrdChildRecord {
+  id: string;
+  record_id: string;
+  kind: ChildKind;
+  data: string; // JSON object string
+  sync_status: SyncStatus;
+  sync_error: string | null;
+  synced_at: string | null;
+  captured_at: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export type PatientData = Record<string, string | number | null>;
+
+export function parseFieldMeta(field: FormField): {
+  options: string[];
+  section: string;
+  min?: number;
+  max?: number;
+} {
+  let extra: Record<string, unknown> = {};
+  let validation: Record<string, unknown> = {};
+  try {
+    extra = JSON.parse(field.extra || '{}') as Record<string, unknown>;
+  } catch {
+    extra = {};
+  }
+  try {
+    validation = JSON.parse(field.validation || '{}') as Record<string, unknown>;
+  } catch {
+    validation = {};
+  }
+
+  return {
+    options: Array.isArray(extra.options) ? extra.options.filter((value): value is string => typeof value === 'string') : [],
+    section: typeof extra.section === 'string' ? extra.section : 'Identificación',
+    min: typeof validation.min === 'number' ? validation.min : undefined,
+    max: typeof validation.max === 'number' ? validation.max : undefined,
+  };
+}

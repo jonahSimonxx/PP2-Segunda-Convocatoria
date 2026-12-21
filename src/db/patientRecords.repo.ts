@@ -14,6 +14,20 @@ export async function getPatientRecord(id: string): Promise<PatientRecord | null
   return db.getFirstAsync<PatientRecord>('SELECT * FROM patient_records WHERE id = ?', [id]);
 }
 
+export async function getPatientRecordByCode(code: string): Promise<PatientRecord | null> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<PatientRecord>('SELECT * FROM patient_records');
+  const target = code.trim().toUpperCase();
+  return rows.find((row) => {
+    try {
+      const data = JSON.parse(row.data) as { codigo_inclusion?: unknown };
+      return typeof data.codigo_inclusion === 'string' && data.codigo_inclusion.trim().toUpperCase() === target;
+    } catch {
+      return false;
+    }
+  }) ?? null;
+}
+
 export async function createPatientRecord(
   schemaVersionId: number | null,
   data: PatientData,
@@ -40,13 +54,16 @@ export async function updatePatientRecord(id: string, data: PatientData): Promis
 
 export async function deletePatientRecord(id: string): Promise<void> {
   const db = await getDb();
-  await db.runAsync('DELETE FROM patient_records WHERE id = ?', [id]);
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM crd_children WHERE record_id = ?', [id]);
+    await db.runAsync('DELETE FROM patient_records WHERE id = ?', [id]);
+  });
 }
 
 export async function getPendingPatientRecords(): Promise<PatientRecord[]> {
   const db = await getDb();
   return db.getAllAsync<PatientRecord>(
-    `SELECT * FROM patient_records WHERE sync_status = 'pending' ORDER BY captured_at ASC`,
+    `SELECT * FROM patient_records WHERE sync_status IN ('pending', 'error') ORDER BY captured_at ASC`,
   );
 }
 

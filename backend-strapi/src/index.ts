@@ -77,10 +77,14 @@ async function seedFormSchema(strapi: StrapiInstance): Promise<void> {
       required: Boolean(field.required),
       sortOrder: index + 1,
       isActive: true,
-      validation: field.format ? { format: field.format } : {},
+      validation: {
+        ...(field.format ? { format: field.format } : {}),
+        ...(typeof field.min === 'number' ? { min: field.min } : {}),
+        ...(typeof field.max === 'number' ? { max: field.max } : {}),
+      },
       extra: {
+        section: field.section,
         ...(field.options ? { options: field.options } : {}),
-        ...(field.sourceField ? { sourceField: field.sourceField } : {}),
       },
     };
 
@@ -95,10 +99,88 @@ async function seedFormSchema(strapi: StrapiInstance): Promise<void> {
   console.log(`[strapi] Esquema activo con ${FORM_SCHEMA.length} campos.`);
 }
 
+function hasCrdCode(data: UnknownRecord): boolean {
+  return typeof data.codigo_inclusion === 'string' && data.codigo_inclusion.trim() !== '';
+}
+
+async function seedChildrenForRecord(
+  strapi: StrapiInstance,
+  localId: string,
+  inclusionDate: unknown,
+  capturedAt: string,
+): Promise<void> {
+  const childQuery = strapi.db.query('api::crd-child.crd-child');
+  const dose = {
+    numero_tratamiento: 1,
+    numero_toma: 1,
+    dosis_diaria: '60 mg/día',
+    numero_dosis: 1,
+    dosis_recibida_mg: 60,
+    numero_lote: 'ES 250003',
+    via_administracion: 'Subcutánea',
+    fecha_administracion: inclusionDate,
+  };
+  const visit = {
+    numero_visita: 1,
+    tipo_visita: 'Chequeo',
+    fecha_visita: inclusionDate,
+    observaciones_visita: 'Primera visita de seguimiento.',
+  };
+
+  for (const [kind, payload] of [['dose', dose], ['visit', visit]] as const) {
+    const childLocalId = `${localId}-${kind}`;
+    const existing = await childQuery.findOne({ where: { localId: childLocalId } });
+    if (existing) continue;
+
+    await childQuery.create({
+      data: {
+        localId: childLocalId,
+        recordLocalId: localId,
+        kind,
+        data: payload,
+        syncStatus: 'synced',
+        syncedAt: new Date().toISOString(),
+        capturedAt,
+        createdAtLocal: capturedAt,
+      },
+    });
+  }
+}
+
 async function migrateLegacyRecords(strapi: StrapiInstance): Promise<void> {
   const query = strapi.db.query(RECORD_UID);
-  const existingCount = await query.count();
-  if (existingCount > 0) return;
+  const existingRows = await query.findMany({ limit: 1000 }) as UnknownRecord[];
+  const now = new Date();
+  let migrated = 0;
+
+  // Capturas guardadas por una versión anterior de la app: se convierten in place.
+  for (let index = 0; index < existingRows.length; index += 1) {
+    const row = existingRows[index];
+    const localId = String(row.localId ?? '');
+    const legacyData = asObject(row.data);
+    if (!localId || hasCrdCode(legacyData)) continue;
+
+    const data = toCrdData(legacyData, index + 1);
+    const capturedAt = toIso(row.capturedAt, now);
+    await query.update({
+      where: { id: row.id },
+      data: {
+        data,
+        syncStatus: 'synced',
+        syncError: null,
+        syncedAt: toIso(row.syncedAt, now),
+      },
+    });
+    await seedChildrenForRecord(strapi, localId, data.fecha_inclusion, capturedAt);
+    migrated += 1;
+  }
+
+  if (migrated > 0) {
+    console.log(`[strapi] Convertidas ${migrated} capturas legacy a CRD.`);
+    return;
+  }
+
+  if (existingRows.length > 0) return;
 
   const legacyPath =
     process.env.LEGACY_PRISMA_DB ??
@@ -107,11 +189,11 @@ async function migrateLegacyRecords(strapi: StrapiInstance): Promise<void> {
   if (!fs.existsSync(legacyPath)) return;
 
   const Database: any = require('better-sqlite3');
-  const legacy = new Database(legacyPath, { readonly: true });
+  const legacyDb = new Database(legacyPath, { readonly: true });
   let rows: UnknownRecord[] = [];
 
   try {
-    rows = legacy
+    rows = legacyDb
       .prepare(
         `SELECT id, schema_version_id, data, sync_status, sync_error,
                 synced_at, captured_at, created_at, updated_at
@@ -119,36 +201,77 @@ async function migrateLegacyRecords(strapi: StrapiInstance): Promise<void> {
       )
       .all() as UnknownRecord[];
   } finally {
-    legacy.close();
+    legacyDb.close();
   }
 
-  const now = new Date();
-  for (const row of rows) {
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
     const localId = String(row.id ?? '');
     if (!localId) continue;
 
     const duplicate = await query.findOne({ where: { localId } });
     if (duplicate) continue;
 
+    const legacyData = asObject(row.data);
+    const data = toCrdData(legacyData, index + 1);
+    const capturedAt = toIso(row.captured_at, now);
+
     await query.create({
       data: {
         localId,
         schemaVersionId:
           typeof row.schema_version_id === 'number' ? row.schema_version_id : null,
-        data: asObject(row.data),
+        data,
         syncStatus: 'synced',
         syncError: typeof row.sync_error === 'string' ? row.sync_error : null,
         syncedAt: toIso(row.synced_at, now),
-        capturedAt: toIso(row.captured_at, now),
+        capturedAt,
         createdAtLocal: toIso(row.created_at, now),
         updatedAtLocal: toIso(row.updated_at, now),
       },
     });
+    await seedChildrenForRecord(strapi, localId, data.fecha_inclusion, capturedAt);
   }
 
   if (rows.length > 0) {
-    console.log(`[strapi] Migradas ${rows.length} capturas desde ${legacyPath}.`);
+    console.log(`[strapi] Migradas ${rows.length} capturas a CRD desde ${legacyPath}.`);
   }
+}
+
+function toCrdData(legacy: UnknownRecord, index: number): UnknownRecord {
+  const fullName = typeof legacy.nombre_completo === 'string' ? legacy.nombre_completo.trim() : '';
+  const initials = fullName
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join('')
+    .slice(0, 3);
+  const date = typeof legacy.fecha_consulta === 'string' && legacy.fecha_consulta.trim() !== ''
+    ? legacy.fecha_consulta
+    : '01-01-25';
+
+  return {
+    codigo_inclusion: `MOCK-${String(index).padStart(3, '0')}`,
+    iniciales: initials || 'PN',
+    sitio: index % 2 === 1 ? 'INACV' : 'HSA',
+    fecha_inclusion: date,
+    edad: typeof legacy.edad === 'number' ? legacy.edad : null,
+    sexo: legacy.sexo === 'M' || legacy.sexo === 'F' ? legacy.sexo : 'F',
+    color_piel: 'Mestiza',
+    peso_kg: typeof legacy.peso_kg === 'number' ? legacy.peso_kg : null,
+    estatura_cm: typeof legacy.estatura_cm === 'number' ? legacy.estatura_cm : null,
+    app: typeof legacy.antecedentes === 'string' ? legacy.antecedentes : '',
+    diagnostico: typeof legacy.motivo_consulta === 'string' ? legacy.motivo_consulta : 'Consulta de seguimiento',
+    tratamiento_concomitante: typeof legacy.tratamiento_activo === 'string' ? legacy.tratamiento_activo : '',
+    consentimiento_firmado: 'Sí',
+    nombre: fullName,
+    documento: typeof legacy.carnet_identidad === 'string' ? legacy.carnet_identidad : '',
+    telefono: typeof legacy.telefono === 'string' ? legacy.telefono : '',
+    direccion: typeof legacy.direccion === 'string' ? legacy.direccion : '',
+    estado_crd: 'Firmado',
+    firmado_por: 'Investigador del sitio',
+    firmado_en: date,
+  };
 }
 
 export default {
@@ -156,9 +279,10 @@ export default {
     const contentApi = (strapi as any).contentAPI;
     if (contentApi && typeof contentApi.addInputParams === 'function') {
       contentApi.addInputParams({
-        records: {
-          schema: (z: any) => z.array(z.any()),
-        },
+        records: { schema: (z: any) => z.array(z.any()) },
+        doses: { schema: (z: any) => z.array(z.any()) },
+        visits: { schema: (z: any) => z.array(z.any()) },
+        adverseEvents: { schema: (z: any) => z.array(z.any()) },
       });
     }
   },

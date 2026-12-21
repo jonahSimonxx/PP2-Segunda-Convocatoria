@@ -480,6 +480,48 @@ export interface AdminUser extends Struct.CollectionTypeSchema {
   };
 }
 
+export interface ApiCrdChildCrdChild extends Struct.CollectionTypeSchema {
+  collectionName: 'crd_children';
+  info: {
+    description: 'Registros anidados de un CRD sincronizados desde la app';
+    displayName: 'CRD child (dosis, visita, evento adverso)';
+    pluralName: 'crd-children';
+    singularName: 'crd-child';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    capturedAt: Schema.Attribute.DateTime;
+    createdAt: Schema.Attribute.DateTime;
+    createdAtLocal: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    data: Schema.Attribute.JSON;
+    kind: Schema.Attribute.Enumeration<['dose', 'visit', 'adverse-event']> &
+      Schema.Attribute.Required;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localId: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::crd-child.crd-child'
+    > &
+      Schema.Attribute.Private;
+    publishedAt: Schema.Attribute.DateTime;
+    recordLocalId: Schema.Attribute.String & Schema.Attribute.Required;
+    syncedAt: Schema.Attribute.DateTime;
+    syncError: Schema.Attribute.Text;
+    syncStatus: Schema.Attribute.Enumeration<['pending', 'synced', 'error']> &
+      Schema.Attribute.DefaultTo<'synced'>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedAtLocal: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
 export interface ApiFormFieldFormField extends Struct.CollectionTypeSchema {
   collectionName: 'form_fields';
   info: {
@@ -1125,6 +1167,7 @@ declare module '@strapi/strapi' {
       'admin::transfer-token': AdminTransferToken;
       'admin::transfer-token-permission': AdminTransferTokenPermission;
       'admin::user': AdminUser;
+      'api::crd-child.crd-child': ApiCrdChildCrdChild;
       'api::form-field.form-field': ApiFormFieldFormField;
       'api::form-schema-version.form-schema-version': ApiFormSchemaVersionFormSchemaVersion;
       'api::patient-record.patient-record': ApiPatientRecordPatientRecord;

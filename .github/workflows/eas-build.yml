@@ -1,0 +1,48 @@
+name: Compilar APK Android (EAS)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  eas-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Escribir configuracion de EAS
+        env:
+          API_TOKEN: ${{ secrets.EXPO_PUBLIC_API_TOKEN }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const cfg = {
+              cli: { version: '>= 16.0.0', appVersionSource: 'remote' },
+              build: {
+                preview: {
+                  distribution: 'internal',
+                  android: { buildType: 'apk' },
+                  env: {
+                    EXPO_PUBLIC_API_URL: 'https://pp2-segunda-convocatoria.onrender.com',
+                    EXPO_PUBLIC_API_TOKEN: process.env.API_TOKEN
+                  }
+                }
+              }
+            };
+            fs.writeFileSync('eas.json', JSON.stringify(cfg, null, 2));
+          "
+
+      - name: Compilar APK con EAS
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          CI: '1'
+        run: npx --yes eas-cli@latest build -p android --profile preview --non-interactive

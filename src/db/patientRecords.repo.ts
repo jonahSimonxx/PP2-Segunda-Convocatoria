@@ -1,6 +1,7 @@
 import { getDb } from './database';
 import { PatientData, PatientRecord, SyncStatus } from '../types/models';
 import { createId } from '../utils/id';
+import { PullRecord } from '../services/syncApi';
 
 export async function listPatientRecords(): Promise<PatientRecord[]> {
   const db = await getDb();
@@ -94,4 +95,59 @@ export async function markRecordsSyncError(
       );
     }
   });
+}
+
+function isValidJson(value: string): boolean {
+  try {
+    JSON.parse(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Incorpora CRDs descargados del servidor. Nunca sobrescribe registros
+ * locales en estado 'pending' o 'error': el trabajo sin sincronizar manda.
+ */
+export async function upsertSyncedPatientRecords(rows: PullRecord[]): Promise<number> {
+  if (rows.length === 0) return 0;
+  const db = await getDb();
+  const now = new Date().toISOString();
+  let applied = 0;
+
+  await db.withTransactionAsync(async () => {
+    for (const row of rows) {
+      const data = isValidJson(row.data) ? row.data : '{}';
+      const existing = await db.getFirstAsync<PatientRecord>(
+        'SELECT * FROM patient_records WHERE id = ?',
+        [row.id],
+      );
+      if (existing && existing.sync_status !== 'synced') continue;
+
+      const capturedAt = row.capturedAt ?? existing?.captured_at ?? now;
+      const createdAt = row.createdAt ?? existing?.created_at ?? now;
+      const schemaVersionId = row.schemaVersionId ?? existing?.schema_version_id ?? null;
+
+      if (existing) {
+        await db.runAsync(
+          `UPDATE patient_records
+           SET data = ?, schema_version_id = ?, sync_status = 'synced',
+               sync_error = NULL, synced_at = ?, captured_at = ?, created_at = ?, updated_at = ?
+           WHERE id = ?`,
+          [data, schemaVersionId, now, capturedAt, createdAt, now, row.id],
+        );
+      } else {
+        await db.runAsync(
+          `INSERT INTO patient_records
+             (id, schema_version_id, data, sync_status, sync_error, synced_at, captured_at, created_at, updated_at)
+           VALUES (?, ?, ?, 'synced', NULL, ?, ?, ?, ?)`,
+          [row.id, schemaVersionId, data, now, capturedAt, createdAt, now],
+        );
+      }
+      applied += 1;
+    }
+  });
+
+  return applied;
 }

@@ -1,11 +1,13 @@
 import {
   asPayloadObject,
+  CHILD_UID,
   findPatientByCode,
   getStrapi,
   isObject,
   PATIENT_UID,
   saveChild,
   savePatient,
+  toPublicRow,
   UnknownRecord,
 } from '../../../shared/crdStore';
 
@@ -128,5 +130,38 @@ export default {
 
     ctx.status = 200;
     ctx.body = { synced, failed };
+  },
+
+  async pull(ctx: any) {
+    try {
+      const strapi = getStrapi();
+      const [patients, children] = await Promise.all([
+        strapi.db.query(PATIENT_UID).findMany({
+          orderBy: [{ capturedAt: 'desc' }],
+          limit: 1000,
+        }),
+        strapi.db.query(CHILD_UID).findMany({
+          orderBy: [{ capturedAt: 'asc' }],
+          limit: 1000,
+        }),
+      ]);
+
+      ctx.status = 200;
+      ctx.body = {
+        records: (patients as UnknownRecord[]).map((row) => ({
+          ...toPublicRow(row),
+          ...(typeof row.schemaVersionId === 'number' ? { schemaVersionId: row.schemaVersionId } : {}),
+        })),
+        children: (children as UnknownRecord[]).map((row) => ({
+          ...toPublicRow(row),
+          recordId: String(row.recordLocalId ?? ''),
+          kind: String(row.kind ?? ''),
+        })),
+        serverTime: new Date().toISOString(),
+      };
+    } catch (_error) {
+      ctx.status = 500;
+      ctx.body = { error: 'No se pudieron obtener los datos del servidor' };
+    }
   },
 };

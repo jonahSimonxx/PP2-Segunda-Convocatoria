@@ -1,6 +1,7 @@
 import { getDb } from './database';
-import { ChildKind, CrdChildRecord, PatientData } from '../types/models';
+import { ChildKind, CrdChildRecord, PatientData, PatientRecord } from '../types/models';
 import { createId } from '../utils/id';
+import { PullChild } from '../services/syncApi';
 
 export async function listCrdChildren(
   recordId: string,
@@ -88,4 +89,65 @@ export async function markChildrenSyncError(
       );
     }
   });
+}
+
+function isValidJson(value: string): boolean {
+  try {
+    JSON.parse(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Incorpora dosis, visitas y eventos adversos descargados del servidor.
+ * Solo aplica hijos cuyo CRD padre esté sincronizado localmente y no
+ * sobrescribe registros locales pendientes o con error.
+ */
+export async function upsertSyncedCrdChildren(rows: PullChild[]): Promise<number> {
+  if (rows.length === 0) return 0;
+  const db = await getDb();
+  const now = new Date().toISOString();
+  let applied = 0;
+
+  await db.withTransactionAsync(async () => {
+    for (const row of rows) {
+      const parent = await db.getFirstAsync<PatientRecord>(
+        'SELECT id, sync_status FROM patient_records WHERE id = ?',
+        [row.recordId],
+      );
+      if (!parent || parent.sync_status !== 'synced') continue;
+
+      const existing = await db.getFirstAsync<CrdChildRecord>(
+        'SELECT * FROM crd_children WHERE id = ?',
+        [row.id],
+      );
+      if (existing && existing.sync_status !== 'synced') continue;
+
+      const data = isValidJson(row.data) ? row.data : '{}';
+      const capturedAt = row.capturedAt ?? existing?.captured_at ?? now;
+      const createdAt = row.createdAt ?? existing?.created_at ?? now;
+
+      if (existing) {
+        await db.runAsync(
+          `UPDATE crd_children
+           SET data = ?, sync_status = 'synced', sync_error = NULL,
+               synced_at = ?, captured_at = ?, created_at = ?, updated_at = ?
+           WHERE id = ?`,
+          [data, now, capturedAt, createdAt, now, row.id],
+        );
+      } else {
+        await db.runAsync(
+          `INSERT INTO crd_children
+             (id, record_id, kind, data, sync_status, sync_error, synced_at, captured_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 'synced', NULL, ?, ?, ?, ?)`,
+          [row.id, row.recordId, row.kind, data, now, capturedAt, createdAt, now],
+        );
+      }
+      applied += 1;
+    }
+  });
+
+  return applied;
 }

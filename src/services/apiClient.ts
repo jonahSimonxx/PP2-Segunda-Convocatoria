@@ -6,6 +6,11 @@ function getBaseUrl(): string {
   return base.replace(/\/+$/, '');
 }
 
+function getApiToken(): string | undefined {
+  const token = process.env.EXPO_PUBLIC_API_TOKEN?.trim();
+  return token && token.length > 0 ? token : undefined;
+}
+
 export class ApiError extends Error {
   status: number;
   body: unknown;
@@ -24,6 +29,11 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
 
   if (init?.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
+  }
+
+  const token = getApiToken();
+  if (token && !headers.has('x-api-token')) {
+    headers.set('x-api-token', token);
   }
 
   const response = await fetch(url, {

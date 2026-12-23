@@ -83,10 +83,10 @@ Si la base central está vacía, en vez de la segunda línea aparece:
 
 ```bash
 cd ..
-npx expo start --clear --lan
+npx expo start --clear --lan --port 8082
 ```
 
-Escanear el QR con Expo Go. Metro usa el puerto **8081**; usa siempre la URL que muestra la terminal. El `--clear` es importante para que Expo tome el `EXPO_PUBLIC_API_URL` nuevo.
+Escanear el QR con Expo Go. Metro usa el puerto **8082**; usa siempre la URL que muestra la terminal. El `--clear` es importante para que Expo tome el `EXPO_PUBLIC_API_URL` nuevo.
 
 ### 5. Verificación rápida
 
@@ -114,6 +114,7 @@ Reemplazar `<IP>` por la IP LAN:
 | GET | `/api/adverse-events?paciente=:codigo` | Eventos adversos de un CRD |
 | POST | `/api/adverse-events` | Crear evento adverso |
 | POST | `/api/sync` | Sincronización por lote (`records`, `doses`, `visits`, `adverseEvents`) |
+| GET | `/api/sync/pull` | Descarga de todos los CRDs y registros anidados del servidor |
 
 `POST /api/patient-records/sync` queda como alias de compatibilidad con la versión anterior del contrato.
 
@@ -134,8 +135,9 @@ No versionar credenciales reales. El panel sirve para inspeccionar **Content Man
 2. **Nuevo CRD**: se completan las secciones y se guarda. El queda en el teléfono con estado **Pendiente**.
 3. Dentro del CRD se agregan **dosis**, **visitas** y **eventos adversos** con formularios separados. Cada registro nuevo también queda **Pendiente**.
 4. **Ver CRDs**: muestra los CRDs con sus campos principales y el conteo de dosis/visitas/eventos. **Editar** permite modificar el CRD y sus registros; cualquier cambio vuelve a marcarlo **Pendiente** y limpia la fecha de sincronización.
-5. **Inicio → Sincronizar**: envía CRDs e hijos pendientes (incluye los que quedaron en error) a `POST /api/sync`. Con conexión pasan a **Sincronizado** y aparecen en Strapi. Si falla algún registro, queda en **Error** y se puede reintentar desde el mismo botón.
-6. Sin Strapi levantado, la app abre igual y muestra los registros locales: la captura nunca depende de la red.
+5. **Inicio → Sincronizar**: envía CRDs e hijos pendientes (incluye los que quedaron en error) a `POST /api/sync` y luego descarga los datos actuales del servidor con `GET /api/sync/pull`. Con conexión pasan a **Sincronizado** y aparecen en Strapi; los cambios locales en `pending`/`error` nunca se sobrescriben al descargar. Si falla algún registro, queda en **Error** y se puede reintentar desde el mismo botón.
+6. **Inicio → Descargar del servidor**: baja los CRDs, dosis, visitas y eventos adversos de la BD central sin subir cambios locales.
+7. Sin Strapi levantado, la app abre igual y muestra los registros locales: la captura nunca depende de la red.
 
 ## Datos
 

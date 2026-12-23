@@ -9,15 +9,9 @@ import { getActiveFormFields } from '../db/formFields.repo';
 import {
   getPendingPatientRecords,
   listPatientRecords,
-  markRecordsSynced,
-  markRecordsSyncError,
 } from '../db/patientRecords.repo';
-import {
-  getPendingCrdChildren,
-  markChildrenSynced,
-  markChildrenSyncError,
-} from '../db/crdChildren.repo';
-import { pushCrdRecords } from '../services/syncApi';
+import { getPendingCrdChildren } from '../db/crdChildren.repo';
+import { pullOnly, syncNow } from '../services/syncManager';
 import Screen from '../components/ui/Screen';
 import Card from '../components/ui/Card';
 import AppButton from '../components/ui/AppButton';
@@ -64,47 +58,32 @@ export default function HomeScreen({ navigation }: Props) {
   const handleSyncRecords = async () => {
     try {
       setBusy('records');
-      const [pending, pendingChildren] = await Promise.all([
-        getPendingPatientRecords(),
-        getPendingCrdChildren(),
-      ]);
-      if (pending.length === 0 && pendingChildren.length === 0) {
-        setSnackbar('No hay datos pendientes de sincronizar.');
-        return;
-      }
-
-      const result = await pushCrdRecords(pending, pendingChildren);
-      const failed = result.failed ?? [];
-      const failedRecords = failed.filter((item) => item.kind === 'records');
-      const failedChildren = failed.filter((item) => item.kind !== 'records');
-
-      await markRecordsSynced(result.synced.records ?? []);
-      await markChildrenSynced([
-        ...(result.synced.doses ?? []),
-        ...(result.synced.visits ?? []),
-        ...(result.synced.adverseEvents ?? []),
-      ]);
-      if (failedRecords.length > 0) {
-        await markRecordsSyncError(failedRecords);
-      }
-      if (failedChildren.length > 0) {
-        await markChildrenSyncError(failedChildren);
-      }
+      const result = await syncNow();
       await refresh();
 
-      const syncedCount =
-        (result.synced.records?.length ?? 0) +
-        (result.synced.doses?.length ?? 0) +
-        (result.synced.visits?.length ?? 0) +
-        (result.synced.adverseEvents?.length ?? 0);
-      if (failed.length > 0) {
-        setSnackbar(`${syncedCount} sincronizado(s), ${failed.length} con error.`);
-      } else {
-        setSnackbar(`${syncedCount} registro(s) sincronizado(s).`);
+      const parts = [`${result.pushed} registro(s) enviado(s)`, `${result.pulled} descargado(s)`];
+      if (result.failed > 0) {
+        parts.push(`${result.failed} con error`);
       }
+      setSnackbar(`${parts.join(', ')}.`);
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Error desconocido';
-      setSnackbar(`Error al sincronizar: ${msg}`);
+      await refresh();
+      setSnackbar(`Error al sincronizar: ${msg}. Los datos siguen guardados en el dispositivo.`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handlePull = async () => {
+    try {
+      setBusy('pull');
+      const pulled = await pullOnly();
+      await refresh();
+      setSnackbar(`${pulled} registro(s) descargado(s) del servidor.`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Error desconocido';
+      setSnackbar(`Error al descargar del servidor: ${msg}`);
     } finally {
       setBusy(null);
     }
@@ -169,6 +148,14 @@ export default function HomeScreen({ navigation }: Props) {
         icon="cloud-sync-outline"
         onPress={handleSyncRecords}
         loading={busy === 'records'}
+        disabled={busy !== null}
+        variant="ghost"
+      />
+      <AppButton
+        label="Descargar del servidor"
+        icon="cloud-download-outline"
+        onPress={handlePull}
+        loading={busy === 'pull'}
         disabled={busy !== null}
         variant="ghost"
       />

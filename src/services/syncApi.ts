@@ -9,6 +9,29 @@ export interface SyncRecordsResponse {
   failed: Array<{ kind: SyncedGroup; id: string; error: string }>;
 }
 
+export interface PullRecord {
+  id: string;
+  data: string;
+  capturedAt?: string;
+  createdAt?: string;
+  schemaVersionId?: number | null;
+}
+
+export interface PullChild {
+  id: string;
+  recordId: string;
+  kind: 'dose' | 'visit' | 'adverse-event';
+  data: string;
+  capturedAt?: string;
+  createdAt?: string;
+}
+
+export interface PullResponse {
+  records: PullRecord[];
+  children: PullChild[];
+  serverTime?: string;
+}
+
 interface SyncPayloadItem {
   id: string;
   codigo?: string;
@@ -85,4 +108,52 @@ export async function pushCrdRecords(
       adverseEvents,
     }),
   });
+}
+
+function normalizeData(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object') return JSON.stringify(value);
+  return '{}';
+}
+
+export async function pullCrdRecords(): Promise<PullResponse> {
+  const response = await apiRequest<{
+    records?: Array<Record<string, unknown>>;
+    children?: Array<Record<string, unknown>>;
+    serverTime?: string;
+  }>('/api/sync/pull');
+
+  const records: PullRecord[] = (response.records ?? [])
+    .filter((row) => typeof row?.id === 'string' && row.id !== '')
+    .map((row) => ({
+      id: String(row.id),
+      data: normalizeData(row.data),
+      capturedAt: typeof row.capturedAt === 'string' ? row.capturedAt : undefined,
+      createdAt: typeof row.createdAt === 'string' ? row.createdAt : undefined,
+      schemaVersionId: typeof row.schemaVersionId === 'number' ? row.schemaVersionId : null,
+    }));
+
+  const children: PullChild[] = (response.children ?? [])
+    .filter(
+      (row) =>
+        typeof row?.id === 'string' &&
+        row.id !== '' &&
+        typeof row?.recordId === 'string' &&
+        row.recordId !== '' &&
+        (row.kind === 'dose' || row.kind === 'visit' || row.kind === 'adverse-event'),
+    )
+    .map((row) => ({
+      id: String(row.id),
+      recordId: String(row.recordId),
+      kind: row.kind as PullChild['kind'],
+      data: normalizeData(row.data),
+      capturedAt: typeof row.capturedAt === 'string' ? row.capturedAt : undefined,
+      createdAt: typeof row.createdAt === 'string' ? row.createdAt : undefined,
+    }));
+
+  return {
+    records,
+    children,
+    serverTime: typeof response.serverTime === 'string' ? response.serverTime : undefined,
+  };
 }

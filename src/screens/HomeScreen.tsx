@@ -5,6 +5,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Snackbar, Text } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { RootStackParamList } from '../types/navigation';
+import { useAuth } from '../context/AuthContext';
 import { getActiveFormFields } from '../db/formFields.repo';
 import {
   getPendingPatientRecords,
@@ -22,6 +23,7 @@ import { spacing } from '../theme/spacing';
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
 
 export default function HomeScreen({ navigation }: Props) {
+  const { user, logout } = useAuth();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [fieldCount, setFieldCount] = useState(0);
@@ -100,7 +102,7 @@ export default function HomeScreen({ navigation }: Props) {
             <Text style={styles.heroBadgeText}>Salud digital</Text>
           </View>
         </View>
-        <Text variant="headlineMedium" style={styles.title}>Cuaderno de Recogida de Datos</Text>
+        <Text variant="headlineMedium" style={styles.title}>Cuaderno de Farmacovigilancia</Text>
         <Text variant="bodyMedium" style={styles.subtitle}>
           Registra CRDs, dosis, visitas y eventos adversos; guarda localmente y sincroniza cuando haya conexión.
         </Text>
@@ -159,6 +161,18 @@ export default function HomeScreen({ navigation }: Props) {
         disabled={busy !== null}
         variant="ghost"
       />
+
+      <View style={styles.sessionRow}>
+        <Text variant="bodySmall" style={styles.sessionText}>Sesión: {user.username}</Text>
+        <AppButton
+          label="Cerrar sesión"
+          icon="logout"
+          onPress={logout}
+          disabled={busy !== null}
+          variant="ghost"
+          style={styles.logoutButton}
+        />
+      </View>
 
       <Snackbar
         visible={Boolean(snackbar)}
@@ -278,4 +292,15 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
     marginLeft: spacing.xs,
   },
+  sessionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.sm,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  sessionText: { color: colors.textMuted, fontWeight: '700' },
+  logoutButton: { marginBottom: 0 },
 });

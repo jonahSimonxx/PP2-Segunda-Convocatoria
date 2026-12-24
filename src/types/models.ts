@@ -1,5 +1,7 @@
 export type FieldType = 'string' | 'number' | 'date' | 'select';
 
+export type InputRule = 'letters' | 'number' | 'decimal' | 'digits' | 'alphanumeric' | 'free';
+
 export type SyncStatus = 'pending' | 'synced' | 'error';
 
 export type ChildKind = 'dose' | 'visit' | 'adverse-event';
@@ -14,6 +16,10 @@ export interface ApiFormField {
   section: string;
   min?: number;
   max?: number;
+  input?: InputRule;
+  minLength?: number;
+  maxLength?: number;
+  noFutureDate?: boolean;
 }
 
 export interface StudySite {
@@ -83,6 +89,10 @@ export function parseFieldMeta(field: FormField): {
   section: string;
   min?: number;
   max?: number;
+  input?: InputRule;
+  minLength?: number;
+  maxLength?: number;
+  noFutureDate?: boolean;
 } {
   let extra: Record<string, unknown> = {};
   let validation: Record<string, unknown> = {};
@@ -102,5 +112,9 @@ export function parseFieldMeta(field: FormField): {
     section: typeof extra.section === 'string' ? extra.section : 'Identificación',
     min: typeof validation.min === 'number' ? validation.min : undefined,
     max: typeof validation.max === 'number' ? validation.max : undefined,
+    input: typeof validation.input === 'string' ? (validation.input as InputRule) : undefined,
+    minLength: typeof validation.minLength === 'number' ? validation.minLength : undefined,
+    maxLength: typeof validation.maxLength === 'number' ? validation.maxLength : undefined,
+    noFutureDate: Boolean(validation.noFutureDate),
   };
 }

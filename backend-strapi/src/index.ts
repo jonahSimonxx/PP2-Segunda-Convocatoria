@@ -81,6 +81,10 @@ async function seedFormSchema(strapi: StrapiInstance): Promise<void> {
         ...(field.format ? { format: field.format } : {}),
         ...(typeof field.min === 'number' ? { min: field.min } : {}),
         ...(typeof field.max === 'number' ? { max: field.max } : {}),
+        ...(field.input ? { input: field.input } : {}),
+        ...(typeof field.minLength === 'number' ? { minLength: field.minLength } : {}),
+        ...(typeof field.maxLength === 'number' ? { maxLength: field.maxLength } : {}),
+        ...(field.noFutureDate ? { noFutureDate: true } : {}),
       },
       extra: {
         section: field.section,

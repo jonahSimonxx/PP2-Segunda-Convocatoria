@@ -225,6 +225,8 @@ export default function FormScreen({ navigation, route }: Props) {
     ]);
   };
 
+  const activeFieldNames = new Set(fields.map((field) => field.name));
+
   const dialogConfig = CHILD_CONFIG.find((config) => config.kind === dialog?.kind);
   const dialogFields = dialogConfig
     ? fields.filter((field) => parseFieldMeta(field).section === dialogConfig.section)
@@ -316,7 +318,9 @@ export default function FormScreen({ navigation, route }: Props) {
                   } catch {
                     data = {};
                   }
-                  const rows = Object.entries(data).filter(([, value]) => value !== null && value !== '');
+                  const rows = Object.entries(data).filter(
+                    ([key, value]) => activeFieldNames.has(key) && value !== null && value !== '',
+                  );
                   return (
                     <View key={child.id} style={styles.childRow}>
                       <View style={styles.childRowContent}>

@@ -1,3 +1,5 @@
+import { clearSession, getStoredToken } from './authStorage';
+
 const DEFAULT_API_URL = 'http://localhost:3000';
 
 function getBaseUrl(): string {
@@ -9,6 +11,13 @@ function getBaseUrl(): string {
 function getApiToken(): string | undefined {
   const token = process.env.EXPO_PUBLIC_API_TOKEN?.trim();
   return token && token.length > 0 ? token : undefined;
+}
+
+type UnauthorizedHandler = (() => void) | null;
+let unauthorizedHandler: UnauthorizedHandler = null;
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler): void {
+  unauthorizedHandler = handler;
 }
 
 export class ApiError extends Error {
@@ -36,6 +45,13 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
     headers.set('x-api-token', token);
   }
 
+  if (!headers.has('Authorization') && !path.startsWith('/api/auth/login')) {
+    const bearer = await getStoredToken();
+    if (bearer) {
+      headers.set('Authorization', `Bearer ${bearer}`);
+    }
+  }
+
   const response = await fetch(url, {
     ...init,
     headers,
@@ -52,6 +68,10 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
   }
 
   if (!response.ok) {
+    if (response.status === 401 && !path.startsWith('/api/auth/login')) {
+      await clearSession();
+      unauthorizedHandler?.();
+    }
     const message =
       body && typeof body === 'object' && 'error' in body && typeof (body as { error?: unknown }).error === 'string'
         ? (body as { error: string }).error

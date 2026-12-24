@@ -20,8 +20,6 @@ const LABELS: Record<string, string> = {
   firmado_por: 'Firmado por',
   firmado_en: 'Fecha de firma',
   numero_tratamiento: 'Nº de tratamiento',
-  numero_toma: 'Nº de toma',
-  dosis_diaria: 'Dosis diaria',
   numero_dosis: 'Nº de dosis',
   dosis_recibida_mg: 'Dosis recibida (mg)',
   numero_lote: 'Nº de lote',

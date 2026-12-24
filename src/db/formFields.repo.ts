@@ -54,6 +54,10 @@ async function saveFormSchema(
             ...(field.format ? { format: field.format } : {}),
             ...(typeof field.min === 'number' ? { min: field.min } : {}),
             ...(typeof field.max === 'number' ? { max: field.max } : {}),
+            ...(field.input ? { input: field.input } : {}),
+            ...(typeof field.minLength === 'number' ? { minLength: field.minLength } : {}),
+            ...(typeof field.maxLength === 'number' ? { maxLength: field.maxLength } : {}),
+            ...(field.noFutureDate ? { noFutureDate: true } : {}),
           }),
           JSON.stringify({
             section: field.section,
@@ -101,7 +105,13 @@ export async function ensureCurrentFormSchema(): Promise<void> {
         (stored.label ?? '') === (apiField.label ?? '') &&
         Boolean(stored.required) === Boolean(apiField.required) &&
         meta.section === apiField.section &&
-        JSON.stringify(meta.options) === JSON.stringify(apiField.options ?? [])
+        JSON.stringify(meta.options) === JSON.stringify(apiField.options ?? []) &&
+        meta.min === apiField.min &&
+        meta.max === apiField.max &&
+        meta.input === apiField.input &&
+        meta.minLength === apiField.minLength &&
+        meta.maxLength === apiField.maxLength &&
+        meta.noFutureDate === Boolean(apiField.noFutureDate)
       );
     });
 
